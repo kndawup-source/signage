@@ -1186,3 +1186,63 @@ body.hospital-page .media-work-library-item .media-video-delete { white-space:no
   body.hospital-page .floor-layout-stage.mode-space {touch-action:none;}
   @media(max-width:720px){body.hospital-page .floor-tv-tools > :is(button,select) {flex:1 1 130px;}body.hospital-page .floor-tv-tools input[type=search] {flex-basis:100%;}}
 }
+
+/* 설치형 플레이어(데스크톱 앱) 상태 — TV 상태 확인 카드 안 */
+@layer signage-admin {
+  .tv-desktop-player { margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(127,127,127,.35); }
+  .tv-desktop-head { font-size: 13px; margin-bottom: 6px; }
+  .tv-desktop-notes { margin: 6px 0 0; padding-left: 18px; font-size: 12px; line-height: 1.5; color: inherit; opacity: .85; }
+  .tv-desktop-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+}
+
+@layer signage-admin {
+  /* Super admin: consistent hierarchy, compact floor list, actual-cost disclosure. */
+  body.superadmin-page .hospital-overview-row {transition:background-color 160ms ease,box-shadow 160ms ease;grid-template-columns:minmax(0,1fr) 84px 100px 80px 24px;gap:16px;}
+  body.superadmin-page .hospital-overview-row:hover {background:#f5f8fc;}
+  body.superadmin-page .hospital-overview-row:active {background:#e5edf6;}
+  body.superadmin-page .hospital-overview-item.is-selected>.hospital-overview-row {background:#edf3f9;}
+  body.superadmin-page .hospital-overview-arrow.sa-chevron {display:block;width:9px;height:9px;border-right:1.8px solid #65758a;border-bottom:1.8px solid #65758a;transform:rotate(45deg);justify-self:center;transition:transform 200ms ease;}
+  body.superadmin-page .hospital-overview-item.is-selected .sa-chevron {transform:rotate(225deg);}
+  body.superadmin-page .superadmin-inline-summary {padding:0 14px 14px;animation:sa-expand 200ms ease-out both;}
+  @keyframes sa-expand {from{opacity:0;transform:translateY(-5px);clip-path:inset(0 0 100% 0);}to{opacity:1;transform:translateY(0);clip-path:inset(0);}}
+  body.superadmin-page .superadmin-inline-summary .superadmin-site-summary {margin:0;padding:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;}
+  body.superadmin-page .superadmin-inline-summary .superadmin-site-summary>* {grid-column:1/-1;grid-row:auto;}
+  body.superadmin-page .superadmin-inline-summary .superadmin-site-metrics {grid-template-columns:repeat(3,minmax(0,1fr));}
+  body.superadmin-page .sa-floor {grid-template-columns:66px minmax(0,1fr) 52px 126px;gap:12px;min-height:40px;padding:8px 2px;}
+  body.superadmin-page .sa-floor b {font-size:13px;}
+  body.superadmin-page .sa-floor small,body.superadmin-page .sa-floor span {font-size:12px;}
+  body.superadmin-page .sa-floor>span {text-align:right;}
+  body.superadmin-page .sa-floor-dots,body.superadmin-page .sa-legend {display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+  body.superadmin-page .sa-legend {gap:12px;margin:4px 0 8px;}
+  body.superadmin-page .sa-legend>span {display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#536174;}
+  body.superadmin-page .sa-tv-dot {display:inline-block;width:9px;height:9px;flex:0 0 9px;border-radius:50%;box-sizing:border-box;}
+  body.superadmin-page .sa-live {background:#3165d8;}
+  body.superadmin-page .sa-standby {background:#929ca7;}
+  body.superadmin-page .sa-unpaired {border:2px solid #929ca7;background:transparent;}
+  body.superadmin-page .sa-issue {background:#bf3038;}
+  body.superadmin-page .sa-manual {background:#b27e25;}
+  body.superadmin-page .sa-cost {border:1px solid var(--cs-border,#e4e8ed);border-radius:12px;background:white;padding:18px;display:grid;gap:12px;}
+  body.superadmin-page .sa-cost-head {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+  body.superadmin-page .sa-cost h2 {font-size:18px;margin:0 0 4px;}
+  body.superadmin-page .sa-cost p {margin:0;color:#687588;font-size:12px;line-height:1.6;}
+  body.superadmin-page .sa-cost-value {display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+  body.superadmin-page .sa-cost-value>b {font-size:20px;font-variant-numeric:tabular-nums;}
+  body.superadmin-page .sa-cost-meta {font-size:12px;line-height:1.65;color:#687588;overflow-wrap:anywhere;}
+  body.superadmin-page .sa-cost-providers {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid #e8ecf1;padding-top:12px;}
+  body.superadmin-page .sa-cost-providers>span {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;}
+  body.superadmin-page .sa-cost-providers small {color:#687588;}
+  body.superadmin-page .sa-billing-lines>div {display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #eef0f3;font-size:13px;}
+  @media(max-width:620px){
+    body.superadmin-page .hospital-overview-row {grid-template-columns:minmax(0,1fr) 48px 64px 50px 14px;gap:6px;padding:12px 10px;}
+    body.superadmin-page .superadmin-home .hospital-overview-row>.hospital-overview-stat:nth-of-type(2),body.superadmin-page .superadmin-home .hospital-overview-risk {display:grid;}
+    body.superadmin-page .hospital-overview-risk {padding:4px;font-size:10px;}
+    body.superadmin-page .hospital-overview-identity b {white-space:normal;font-size:13px;overflow-wrap:anywhere;}
+    body.superadmin-page .superadmin-inline-summary {padding:0 8px 8px;}
+    body.superadmin-page .superadmin-inline-summary .superadmin-site-summary {padding:12px;}
+    body.superadmin-page .sa-floor {grid-template-columns:56px minmax(0,1fr) 34px 84px;gap:6px;}
+    body.superadmin-page .sa-floor>span {font-size:11px;}
+    body.superadmin-page .sa-cost-providers {grid-template-columns:1fr;}
+  }
+  @media(prefers-reduced-motion:reduce){body.superadmin-page .superadmin-inline-summary,body.superadmin-page .hospital-overview-row,body.superadmin-page .sa-chevron {animation:none;transition:none;}}
+}
+@layer signage-admin {body.superadmin-page .superadmin-inline-summary.sa-stable {animation:none;}}
