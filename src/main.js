@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Clinic Signage Player 1.2.6 — Windows / macOS 설치형 TV 송출 앱
+ * Clinic Signage Player 1.2.8 — Windows / macOS 설치형 TV 송출 앱
  *
  * 웹 플레이어(player.html)를 전체화면으로 띄우고, 24시간 무인 송출에 필요한 일을 맡는다.
  *  - 재생·오프라인 캐시·웹 콘텐츠 업데이트: 웹 플레이어(서비스워커)가 그대로 담당
@@ -44,7 +44,7 @@ const DATA_DIR = app.getPath('userData');
 const APP_VERSION = (DEV && process.env.CLINIC_SIGNAGE_E2E_APP_VERSION) || app.getVersion();
 const MOD = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
 const HINT_TEXT = `설정 ${MOD}+Shift+F12  ·  새로고침 ${MOD}+Shift+R  ·  종료 ${MOD}+Shift+Q`;
-const LOCAL_PAGES = ['setup.html', 'offline.html', 'pairing.html', 'selftest.html'];
+const LOCAL_PAGES = ['setup.html', 'offline.html', 'pairing.html', 'selftest.html', 'stopped.html'];
 const RETRY_MS = 15000;
 const PROBE_MS = TIMING.probeMs || 15000;
 const LOOP_MS = TIMING.loopMs || 30000;
@@ -60,7 +60,7 @@ const log = createLogger({ dir: path.join(DATA_DIR, 'logs'), echo: DEV });
 // ---- 설정 ------------------------------------------------------------------
 function defaultConfig() {
   return {
-    playerUrl: '', baseUrl: urls.DEFAULT_BASE_URL, deviceId: '', autoStart: true, dailyReloadHour: 4, displayIndex: 0,
+    playerUrl: '', disconnected: false, revokedKey: '', localStopped: false, baseUrl: urls.DEFAULT_BASE_URL, deviceId: '', autoStart: true, dailyReloadHour: 4, displayIndex: 0,
     display: null, presentationMode: 'background', updateHour: 3, updateManifestUrl: '', disableGpu: false, lastRelaunchAt: 0
   };
 }
@@ -105,6 +105,8 @@ let windowBounds = null;
 let placing = false;
 let userHidden = false; // session only: restart restores normal output
 let cursorQueue = Promise.resolve();
+let pairingGeneration = 0;
+let revokedInSession = '';
 let mode = 'player'; // player | setup | offline | pairing
 let retryTimer = null, unresponsiveTimer = null, probeTimer = null, loopTimer = null, updaterTimer = null, displayTimer = null;
 let confirmTimer = null, confirmBusy = false;
@@ -184,7 +186,9 @@ async function refreshServerExpectation(force = false) {
   serverExpect.lastRequestAt = Date.now();
   try {
     const r = await fetchText(`${playerOrigin()}/api/native-playlist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }, 10000);
+    if (key !== urls.keyFromPlayerUrl(readConfig().playerUrl)) return;
     if (!r.ok) {
+      if (r.status === 404) { try { if (JSON.parse(r.text)?.error === 'TV_NOT_FOUND') { revokeConnection(key); return; } } catch (_) {} }
       if (r.status === 404) serverExpect = { ...serverExpect, value: null, lastSuccessAt: Date.now(), room: null };
       return;
     }
@@ -251,7 +255,7 @@ function placeWindow(reveal = false) {
   placing = true;
   try { presentation.place(mainWindow, {
     target, workstation, platform: process.platform, preference: readConfig().presentationMode,
-    hidden: userHidden && mode !== 'pairing', reveal, windowBounds
+    hidden: ['disconnected','starting'].includes(mode) || ((mode === 'stopped' || userHidden) && mode !== 'pairing'), reveal, windowBounds
   }); } finally { placing = false; }
   if (!target) reporter?.poke();
 }
@@ -309,6 +313,7 @@ function createWindow() {
     if (allowQuit) return;
     e.preventDefault();
     if (tray && (mode === 'player' || mode === 'offline')) { setOutputHidden(true); return; }
+    if (tray && ['setup','pairing'].includes(mode) && !readConfig().playerUrl) { showDisconnected(); return; }
     log('창 닫기 차단 (종료는 단축키 또는 트레이 메뉴)');
     showHint(5000);
   });
@@ -331,14 +336,16 @@ function createWindow() {
   });
   wc.on('render-process-gone', (_e, details) => {
     log('렌더러 종료', details);
-    if (details.reason === 'clean-exit' || win !== mainWindow) return;
+    if (details.reason === 'clean-exit' || win !== mainWindow || mode === 'disconnected') return;
     noteRecovery('renderer_gone');
     scheduleRetry(3000, true);
   });
   wc.on('unresponsive', () => {
+    if (mode === 'disconnected') return;
     log('무응답 감지');
     clearTimeout(unresponsiveTimer);
     unresponsiveTimer = setTimeout(() => {
+      if (mode === 'disconnected' || win !== mainWindow) return;
       log('무응답 지속 → 창 재생성');
       noteRecovery('unresponsive');
       recreateWindow();
@@ -360,7 +367,19 @@ function createWindow() {
     }
   });
   wc.on('console-message', (_e, level, message) => { if (level >= 3) log('[page]', String(message).slice(0, 500)); });
-  startPage();
+  startWindow(win);
+}
+
+function startWindow(win) {
+  // On a saved connection, check the key before revealing a window. Network
+  // errors are not revocation: after the bounded request, offline cache still works.
+  const savedKey = urls.keyFromPlayerUrl(readConfig().playerUrl);
+  if (savedKey && !readConfig().disconnected && !revokedInSession) {
+    mode = 'starting';
+    return refreshServerExpectation(true).finally(() => {
+      if (win === mainWindow && mode === 'starting' && savedKey === urls.keyFromPlayerUrl(readConfig().playerUrl)) startPage();
+    });
+  } else return startPage();
 }
 
 function recreateWindow() {
@@ -403,24 +422,79 @@ function isAllowedNavigation(url) {
   try { const u = new URL(url); return u.protocol === 'https:' && u.origin === new URL(target).origin; } catch (_) { return false; }
 }
 
-function startPage() { if (!readConfig().playerUrl) return showPairing(); showPlayer(); }
+function startPage() {
+  const cfg = readConfig();
+  if (revokedInSession || cfg.disconnected || (!cfg.playerUrl && cfg.deviceId)) return showDisconnected();
+  if (!cfg.playerUrl) return showPairing(); // first install only
+  showPlayer();
+}
 
 /** 플레이어 페이지 열기. 강력 새로고침(reloadIgnoringCache)은 서비스워커를 건너뛰므로 쓰지 않는다 */
 function showPlayer() {
+  const cfg = readConfig();
+  if (revokedInSession || cfg.disconnected || !cfg.playerUrl) return showDisconnected();
+  if (cfg.localStopped) return showStopped();
   if (!mainWindow) return;
-  const url = readConfig().playerUrl;
-  if (!url) return showPairing();
+  const url = cfg.playerUrl;
   clearTimeout(retryTimer);
   mode = 'player';
+  mainWindow.webContents.setAudioMuted(false);
   placeWindow();
   log('플레이어 로드');
   watchdog.pageReloaded();
   mainWindow.loadURL(url).catch(() => {});
   updateTrayMenu();
 }
+// Local stop is persistent, deliberately separate from the administrator's room pause.
+function showStopped() {
+  if (!mainWindow) return;
+  clearTimeout(retryTimer); mode = 'stopped'; userHidden = true;
+  lastSample = null; lastWatch = null; pendingSoftReload = null;
+  mainWindow.webContents.setAudioMuted(true);
+  placeWindow();
+  mainWindow.loadFile(path.join(__dirname, 'stopped.html')).catch(() => {});
+  updateTrayMenu(); reporter?.poke();
+}
+function setLocalStopped(stopped) {
+  const cfg = readConfig(); if (!cfg.playerUrl) return;
+  cfg.localStopped = !!stopped; writeConfig(cfg);
+  if (stopped) showStopped(); else { userHidden = false; showPlayer(); }
+}
+function revokeConnection(key) {
+  const cfg = readConfig();
+  if (!key || urls.keyFromPlayerUrl(cfg.playerUrl) !== key) return;
+  revokedInSession = key;
+  cfg.playerUrl = ''; cfg.localStopped = false; cfg.disconnected = true; cfg.revokedKey = key;
+  delete cfg.pendingPairing; delete cfg.siteId; delete cfg.updatePolicy;
+  // Hide and silence before writing so a storage error cannot leave the old media visible.
+  showDisconnected();
+  try { writeConfig(cfg); } catch (e) { log('연결 해제 저장 실패', e.message); }
+  // Also replace the backup so a damaged settings file cannot resurrect the revoked key.
+  try { writeConfig(cfg); } catch (e) { log('연결 해제 백업 갱신 실패', e.message); }
+  clearTimeout(confirmTimer);
+  try { commandStore.clear(); } catch (e) { log('명령 기록 초기화 실패', e.message); }
+  if (reporter) { reporter.lastSuccessAt = 0; reporter.deviceManaged = null; }
+  serverExpect = { value: null, lastRequestAt: 0, lastSuccessAt: 0, room: null };
+  lastSample = null; lastWatch = null; pendingSoftReload = null;
+}
+// No network page or pairing request while disconnected. Only an explicit
+// tray/setup action may enter pairing again; automatic recovery stays hidden.
+function showDisconnected() {
+  pairingGeneration++;
+  clearTimeout(retryTimer); clearTimeout(unresponsiveTimer);
+  mode = 'disconnected'; userHidden = true;
+  lastSample = null; lastWatch = null; pendingSoftReload = null;
+  if (mainWindow) {
+    mainWindow.webContents.setAudioMuted(true);
+    placeWindow();
+    mainWindow.loadFile(path.join(__dirname, 'stopped.html')).catch(() => {});
+  }
+  updateTrayMenu();
+}
 function showPairing() {
   if (!mainWindow) return;
   clearTimeout(retryTimer);
+  pairingGeneration++;
   mode = 'pairing';
   userHidden = false;
   placeWindow();
@@ -430,6 +504,7 @@ function showPairing() {
 function showSetup() {
   if (!mainWindow) return;
   clearTimeout(retryTimer);
+  pairingGeneration++;
   mode = 'setup';
   try { mainWindow.setKiosk(false); mainWindow.setFullScreen(false); mainWindow.setAlwaysOnTop(false); } catch (_) {}
   mainWindow.setFocusable(true);
@@ -444,6 +519,7 @@ function showSetup() {
   updateTrayMenu();
 }
 function showOffline(reason) {
+  if (readConfig().disconnected || !readConfig().playerUrl) return showDisconnected();
   if (!mainWindow) return;
   mode = 'offline';
   placeWindow();
@@ -454,6 +530,7 @@ function showOffline(reason) {
 function scheduleRetry(ms, crashed = false) {
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => {
+    if (mode === 'disconnected') return;
     if (!mainWindow || crashed || mainWindow.webContents.isCrashed()) { recreateWindow(); return; }
     if (mode === 'setup' || mode === 'pairing') return;
     showPlayer();
@@ -461,8 +538,7 @@ function scheduleRetry(ms, crashed = false) {
 }
 function softReload(reason) {
   log('플레이어 다시 열기', reason);
-  if (mode === 'setup') return;
-  if (mode === 'pairing') { showPairing(); return; }
+  if (['setup','pairing','disconnected','starting'].includes(mode)) return;
   showPlayer();
 }
 
@@ -523,8 +599,10 @@ function updateTrayMenu() {
   const acc = (k) => `${MOD === 'Cmd' ? 'Command' : 'Ctrl'}+Shift+${k}`;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: `Clinic Signage Player ${app.getVersion()}`, enabled: false },
+    ...(!paired && mode === 'disconnected' ? [{ label: '기기 미연결 · 송출 중지', enabled: false }] : []),
     ...(up && up.phase !== 'idle' && up.phase !== 'succeeded' ? [{ label: `업데이트: ${up.phase}${up.target ? ` (${up.target})` : ''}`, enabled: false }] : []),
     { type: 'separator' },
+    { label: readConfig().localStopped ? '송출 시작' : '송출 중지', enabled: paired, click: () => setLocalStopped(!readConfig().localStopped) },
     { label: '설정 열기', accelerator: acc('F12'), click: () => showSetup() },
     { label: userHidden ? '송출 화면 다시 표시' : '송출 화면 숨기기', enabled: paired && (mode === 'player' || mode === 'offline'), click: () => setOutputHidden(!userHidden) },
     { label: '송출 모드', submenu: [
@@ -532,8 +610,8 @@ function updateTrayMenu() {
       { label: '전용 송출 (항상 위)', type: 'radio', checked: presentation.normalize(readConfig().presentationMode) === 'dedicated', click: () => setPresentation('dedicated') },
       { label: '일반 창', type: 'radio', checked: presentation.normalize(readConfig().presentationMode) === 'windowed', click: () => setPresentation('windowed') }
     ] },
-    { label: '새로고침', accelerator: acc('R'), enabled: mode !== 'setup', click: () => softReload('tray') },
-    { label: paired ? '다른 디스플레이로 다시 연결 (연결 코드)' : '연결 코드 화면', click: () => showPairing() },
+    { label: '새로고침', accelerator: acc('R'), enabled: paired && !['setup','pairing','disconnected'].includes(mode), click: () => softReload('tray') },
+    { label: paired ? '다른 디스플레이로 다시 연결 (연결 코드)' : '기기 연결 (연결 코드)', click: () => showPairing() },
     { type: 'separator' },
     { label: '종료', accelerator: acc('Q'), click: () => quitApp() }
   ]));
@@ -548,9 +626,11 @@ async function probeTick() {
   let res = null;
   if (mode === 'player') {
     if (wc.isLoading() && Date.now() - lastLoadAt < 90000) return;
+    const probedKey = urls.keyFromPlayerUrl(readConfig().playerUrl);
     let sample = null;
     try { sample = await withTimeout(wc.executeJavaScript(PROBE_SCRIPT, true), 10000); } catch (_) { sample = null; }
-    if (!mainWindow || mode !== 'player') return;
+    if (!mainWindow || mainWindow.webContents !== wc || mode !== 'player' || probedKey !== urls.keyFromPlayerUrl(readConfig().playerUrl)) return;
+    if (sample?.ps?.state === 'revoked') { revokeConnection(probedKey); return; }
     lastSample = sample;
     res = watchdog.observe(sample, { serverExpectsPlayback: expectValue(), hidden: !displayState.found });
     const changed = !lastWatch || lastWatch.state !== res.state || lastWatch.problem !== res.problem || lastWatch.playing !== res.playing || lastWatch.playerState !== res.playerState;
@@ -577,7 +657,8 @@ async function probeTick() {
       playing: !!(res && res.playing && !res.problem),
       idleOk: !!(res && !res.problem && (res.state === 'idle' || (['message', 'paused', 'no_video'].includes(res.state) && res.expects === false))),
       pairingOk: mode === 'pairing' && pageLoaded,
-      selfTestOk: selfTest.ok
+      selfTestOk: selfTest.ok,
+      intentionalStop: !!readConfig().localStopped || mode === 'disconnected'
     };
     const v = updater.verifyTick(sig);
     if (v === 'rollback') {
@@ -589,7 +670,7 @@ async function probeTick() {
 function performAction(action) {
   log('재생 감시 조치', action);
   noteRecovery(`${action.type}:${action.problem}`);
-  if (!mainWindow) return;
+  if (!mainWindow || mode !== 'player' || readConfig().disconnected) return;
   if (action.type === 'nudge') mainWindow.webContents.executeJavaScript(nudgeScript(action.problem), true).catch(() => {});
   else if (action.type === 'reload') softReload(`watchdog:${action.problem}`);
   else if (action.type === 'recreate') recreateWindow();
@@ -615,10 +696,10 @@ async function loopTick() {
       mainWindow.webContents.executeJavaScript("window.dispatchEvent(new Event('online'))", true).catch(() => {});
       void refreshServerExpectation(true);
     }
-    if (online && mode === 'offline') showPlayer();
+    if (online && mode === 'offline') { void refreshServerExpectation(true); showPlayer(); }
     reporter?.poke();
   }
-  if (mode === 'player' && Date.now() - serverExpect.lastRequestAt > NATIVE_REFRESH_MS) void refreshServerExpectation();
+  if (['player','stopped','offline'].includes(mode) && Date.now() - serverExpect.lastRequestAt > NATIVE_REFRESH_MS) void refreshServerExpectation();
 
   // 2) 메모리 (장시간 실행 누적 대비)
   try {
@@ -667,6 +748,7 @@ async function updaterTick(force = false) {
   const res = await updater.tick({
     online: online && (serverOnline() || force || !reporter?.lastSentAt),
     forceCheck: force,
+    deferApply: !!readConfig().localStopped,
     emergency,
     applyWindow: inUpdateWindow(),
     roomIdle: !emergency && (mode === 'pairing' || !displayState.found || (mode === 'player' && (expectValue() === false || lastWatch?.state === 'idle'))),
@@ -718,7 +800,7 @@ function buildReport() {
     mode, started_at: new Date(STARTED_AT).toISOString(), uptime_sec: Math.round((Date.now() - STARTED_AT) / 1000),
     online, sw_controlled: s ? !!s.sw : null, page_online: s ? !!s.online : null,
     playback: {
-      state: userHidden && (mode === 'player' || mode === 'offline') ? 'hidden' : mode === 'player' ? (w?.state || 'starting') : mode, playing: !userHidden && !!w?.playing, problem: w?.problem || null,
+      state: userHidden && (mode === 'player' || mode === 'offline') ? 'hidden' : mode === 'player' ? (w?.state || 'starting') : mode, playing: mode === 'player' && !userHidden && !!w?.playing, problem: mode === 'stopped' ? null : w?.problem || null,
       stalled_sec: w ? Math.round(w.stalledMs / 1000) : null, recovery_level: w?.level || 0,
       current: v ? { src, time: Math.round(v.ct), duration: v.dur ? Math.round(v.dur) : null, paused: v.paused, ended: v.ended, ready_state: v.rs, error: v.err || 0 } : null,
       message: s?.msg || null, server_expects: expectValue(), player_state: s?.ps?.state || null, emergency: isEmergency(s, serverExpect),
@@ -737,7 +819,7 @@ function buildReport() {
 async function handleCommand(type, { id } = {}) {
   log('원격 명령', type);
   if (type === 'reload') { commandStore.mark(id, 'running', { requestedAt: Date.now() }); softReload('remote'); return { status: 'running' }; }
-  if (type === 'restart_app') { commandStore.mark(id, 'running', { requestedAt: Date.now(), bootStartedAt: STARTED_AT }); setTimeout(() => relaunchApp('remote'), 1500); return { status: 'running' }; }
+  if (type === 'restart_app') { commandStore.mark(id, 'running', { requestedAt: Date.now(), bootStartedAt: STARTED_AT }); setTimeout(() => { if (readConfig().playerUrl && !readConfig().disconnected) relaunchApp('remote'); }, 1500); return { status: 'running' }; }
   if (type === 'check_update' || type === 'update_now') {
     if (!updater) return { status: 'failed', error: 'updater_not_ready' };
     const before = updater.state();
@@ -764,6 +846,7 @@ ipcMain.handle('output:control', (event, action) => {
     if (actual.protocol !== 'https:' || actual.origin !== expected.origin || actual.pathname !== expected.pathname) throw new Error('forbidden');
   } else if (!fromLocalPage(event) || !actual.pathname.endsWith('/offline.html')) throw new Error('forbidden');
   if (action === 'hide' || action === 'minimize') { if (!tray) throw new Error('tray_unavailable'); setOutputHidden(true); }
+  else if (action === 'stop') setLocalStopped(true);
   else if (action === 'toggle') toggleWindowMode();
   else if (action === 'settings') showSetup();
   else throw new Error('invalid_action');
@@ -807,11 +890,18 @@ ipcMain.handle('setup:save', (event, input) => {
   guard(event);
   const cfg = readConfig();
   saveCommonSettings(cfg, input);
-  cfg.playerUrl = urls.normalizePlayerUrl(input?.playerUrl, cfg.baseUrl);
+  const nextUrl = urls.normalizePlayerUrl(input?.playerUrl, cfg.baseUrl);
+  if (urls.keyFromPlayerUrl(nextUrl) === (revokedInSession || cfg.revokedKey)) throw new Error('해제된 TV 키입니다. 새 연결 코드로 연결하세요.');
+  cfg.disconnected = false;
+  if (urls.keyFromPlayerUrl(nextUrl) !== urls.keyFromPlayerUrl(cfg.playerUrl)) { cfg.localStopped = false; commandStore.clear(); }
+  cfg.playerUrl = nextUrl;
   delete cfg.pendingPairing;
   writeConfig(cfg);
+  revokedInSession = '';
   afterSettingsSaved(cfg);
-  setTimeout(showPlayer, 50);
+  userHidden = false;
+  const generation = pairingGeneration;
+  setTimeout(() => { if (generation === pairingGeneration) showPlayer(); }, 50);
   return { ok: true, playerUrl: cfg.playerUrl };
 });
 ipcMain.handle('setup:pair', (event, input) => {
@@ -821,12 +911,13 @@ ipcMain.handle('setup:pair', (event, input) => {
   saveCommonSettings(cfg, input);
   writeConfig(cfg);
   afterSettingsSaved(cfg);
-  setTimeout(showPairing, 50);
+  const generation = pairingGeneration;
+  setTimeout(() => { if (generation === pairingGeneration && mode === 'setup') showPairing(); }, 50);
   return { ok: true };
 });
-ipcMain.handle('setup:cancel', (event) => { guard(event); setTimeout(readConfig().playerUrl ? showPlayer : showPairing, 50); return { ok: true }; });
+ipcMain.handle('setup:cancel', (event) => { guard(event); setTimeout(readConfig().playerUrl && !readConfig().disconnected ? showPlayer : showDisconnected, 50); return { ok: true }; });
 ipcMain.handle('setup:quit', (event) => { guard(event); quitApp(); });
-ipcMain.handle('setup:open', (event) => { guard(event); setTimeout(showSetup, 50); return { ok: true }; });
+ipcMain.handle('setup:open', (event) => { guard(event); const generation = pairingGeneration; setTimeout(() => { if (generation === pairingGeneration && mode !== 'disconnected') showSetup(); }, 50); return { ok: true }; });
 ipcMain.handle('setup:update-check', async (event) => { guard(event); await updaterTick(true); return updater ? updater.publicState() : null; });
 ipcMain.handle('offline:retry', (event) => { guard(event); showPlayer(); });
 ipcMain.handle('pair:info', (event) => {
@@ -836,8 +927,11 @@ ipcMain.handle('pair:info', (event) => {
 });
 ipcMain.handle('pair:request', async (event) => {
   guard(event);
+  if (mode !== 'pairing' || event.sender !== mainWindow?.webContents) return { ok: false, error: 'inactive' };
+  const generation = pairingGeneration;
   try {
     const r = await rpc('pairing_request', { p_device_id: deviceId() });
+    if (mode !== 'pairing' || generation !== pairingGeneration) return { ok: false, error: 'inactive' };
     return r && typeof r === 'object' ? r : { ok: false, error: 'bad_response', retry_after_sec: 15 };
   } catch (e) {
     log('연결 코드 요청 실패', e.message);
@@ -869,23 +963,31 @@ async function confirmPairing() {
 }
 ipcMain.handle('pair:poll', async (event, code) => {
   guard(event);
+  if (mode !== 'pairing' || event.sender !== mainWindow?.webContents) return { ok: false, status: 'inactive' };
+  const generation = pairingGeneration;
   if (!/^[0-9]{6}$/.test(String(code || ''))) return { ok: false, status: 'expired' };
   let r;
   try { r = await rpc('pairing_poll', { p_device_id: deviceId(), p_code: String(code) }); }
   catch (_) { return { ok: false, status: 'network' }; }
+  if (mode !== 'pairing' || generation !== pairingGeneration) return { ok: false, status: 'inactive' };
   if (r?.status === 'paired' && urls.UUID_RE.test(String(r.player_key || ''))) {
     try {
       const cfg = readConfig();
+      if (String(r.player_key).toLowerCase() === (revokedInSession || cfg.revokedKey)) return { ok: false, status: 'expired' };
       cfg.playerUrl = urls.normalizePlayerUrl(String(r.player_key), cfg.baseUrl);
+      cfg.disconnected = false;
+      cfg.localStopped = false;
+      if (urls.keyFromPlayerUrl(cfg.playerUrl) !== urls.keyFromPlayerUrl(readConfig().playerUrl)) commandStore.clear();
       cfg.pendingPairing = { id: crypto.randomBytes(16).toString('hex'), code: String(code), playerKey: String(r.player_key), playerUrl: cfg.playerUrl, baseUrl: cfg.baseUrl };
       writeConfig(cfg);
+      revokedInSession = '';
     } catch (e) {
       log('연결 정보 저장 실패', e.message);
       return { ok: false, status: 'network' };
     }
     log('연결 완료', r.site_name || '', r.room_name || '');
     void confirmPairing();
-    setTimeout(() => { startupHintShown = false; showPlayer(); }, 2500);
+    setTimeout(() => { if (generation === pairingGeneration && mode === 'pairing') { startupHintShown = false; showPlayer(); } }, 2500);
     return { ok: true, status: 'paired', room_name: r.room_name || '', site_name: r.site_name || '' };
   }
   return { ok: true, status: r?.status || 'pending', ttl_sec: r?.ttl_sec };
@@ -908,6 +1010,7 @@ function applyArgs(argv) {
   if (args.reset) { cfg = { ...defaultConfig(), deviceId: cfg.deviceId }; changed = true; }
   try {
     if (typeof args['base-url'] === 'string') { cfg.baseUrl = urls.normalizeBaseUrl(args['base-url']); changed = true; }
+    if ((cfg.disconnected || (!cfg.playerUrl && cfg.deviceId)) && !args.reset) { delete args['player-url']; delete args.key; }
     if (typeof args['player-url'] === 'string') { cfg.playerUrl = urls.normalizePlayerUrl(args['player-url'], cfg.baseUrl); changed = true; }
     else if (typeof args.key === 'string') { cfg.playerUrl = urls.normalizePlayerUrl(args.key, cfg.baseUrl); changed = true; }
     if (typeof args['update-manifest-url'] === 'string') {
@@ -930,7 +1033,7 @@ function applyAutoStart(enabled) {
 app.on('second-instance', (_e, argv) => {
   const before = readConfig().playerUrl;
   const { cfg, args } = applyArgs(argv);
-  if (args['watchdog-start'] || args.launchd) return; // 감시 장치가 띄운 중복 실행 — 조용히 무시
+  if (args['watchdog-start'] || args.launchd || cfg.disconnected) return; // 감시 장치가 띄운 중복 실행 — 조용히 무시
   if (mainWindow) {
     if (cfg.playerUrl && cfg.playerUrl !== before) showPlayer();
     else if (userHidden && (mode === 'player' || mode === 'offline')) setOutputHidden(false);
@@ -974,8 +1077,9 @@ app.whenReady().then(async () => {
   }
 
   reporter = new StatusReporter({
-    rpc, getKey: () => urls.keyFromPlayerUrl(readConfig().playerUrl), deviceId, buildReport, onCommand: handleCommand, log,
+    rpc, getKey: () => revokedInSession ? '' : urls.keyFromPlayerUrl(readConfig().playerUrl), deviceId, buildReport, onCommand: handleCommand, log,
     commands: commandStore,
+    onRevoked: revokeConnection,
     onPolicy: (p) => {
       const cfg = readConfig();
       const next = { hold: !!p.hold, max_version: p.max_version || null };

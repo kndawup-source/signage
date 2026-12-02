@@ -6,8 +6,8 @@
 const MIN = 60 * 1000;
 
 class StatusReporter {
-  constructor({ rpc, getKey, deviceId, buildReport, onCommand, commands, onPolicy, log, now = () => Date.now(), intervalMs = 5 * MIN, minGapMs = 30000 }) {
-    Object.assign(this, { rpc, getKey, deviceId, buildReport, onCommand, commands, onPolicy, log, now, intervalMs, minGapMs });
+  constructor({ rpc, getKey, deviceId, buildReport, onCommand, commands, onPolicy, onRevoked, log, now = () => Date.now(), intervalMs = 5 * MIN, minGapMs = 30000 }) {
+    Object.assign(this, { rpc, getKey, deviceId, buildReport, onCommand, commands, onPolicy, onRevoked, log, now, intervalMs, minGapMs });
     this.lastSentAt = 0;
     this.nextAt = now() + 20000 + Math.floor(Math.random() * 40000);
     this.urgent = false;
@@ -33,11 +33,13 @@ class StatusReporter {
       const pending = this.commands?.pendingResult();
       if (pending) report.command_result = { id: pending.id, status: pending.status, ...(pending.error ? { error: String(pending.error).slice(0, 200) } : {}) };
       const res = await this.rpc('desktop_player_report', { p_key: key, p_device_id: this.deviceId(), p_report: report });
+      // A report for an old key may complete after pairing with another TV.
+      if (this.getKey() !== key) { this.urgent = true; return; }
       this.lastSentAt = this.now();
       this.nextAt = this.lastSentAt + this.intervalMs + Math.floor((Math.random() * 2 - 1) * 30000);
       this.lastResult = { ok: !!res?.ok, at: new Date(this.lastSentAt).toISOString(), error: res?.error || null };
       if (res?.ok) this.lastSuccessAt = this.lastSentAt;
-      if (res?.error === 'unknown_key') this.nextAt = this.now() + 15 * MIN;
+      if (res?.error === 'unknown_key') { this.nextAt = this.now() + 15 * MIN; this.deviceManaged = null; this.onRevoked?.(key); return; }
       if (typeof res?.device_managed === 'boolean') this.deviceManaged = res.device_managed;
       if (res?.update_policy && typeof res.update_policy === 'object') { try { this.onPolicy?.(res.update_policy); } catch (_) {} }
       // 결과 확인: 서버가 받은 결과는 다시 보내지 않는다 (완료/실패는 확정, received/running 은 다음 단계에서 다시 보냄)

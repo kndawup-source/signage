@@ -39,7 +39,7 @@ function mountCornerControls() {
   function show() { clearEnter(); clearLeave(); visible = true; host.style.display = 'block'; }
   function hide() { clearEnter(); clearLeave(); visible = false; inBar = false; host.style.display = 'none'; }
   function deferHide() { clearEnter(); if (visible && !leaveTimer) leaveTimer = setTimeout(hide, 500); }
-  for (const [action, symbol, label] of [['settings','⚙','설정'], ['minimize','−','최소화'], ['toggle','□','전체화면 / 일반 창 전환'], ['hide','×','송출 화면 닫기 (프로그램 유지)']]) {
+  for (const [action, symbol, label] of [['stop','■','송출 중지 (트레이에서 다시 시작)'], ['settings','⚙','설정'], ['minimize','−','최소화'], ['toggle','□','전체화면 / 일반 창 전환'], ['hide','×','송출 화면 닫기 (프로그램 유지)']]) {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = symbol; button.title = label; button.setAttribute('aria-label', label);
     style(button, { width: '38px', height: '34px', padding: '0', border: '0', borderRadius: '5px', color: '#fff', background: 'transparent', font: '20px system-ui', cursor: 'pointer', lineHeight: '1' });
