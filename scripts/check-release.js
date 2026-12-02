@@ -61,5 +61,27 @@ if(!fs.existsSync(ignorePath)){
 }
 
 for(const f of ['.gitignore','js/site-catalog.js','supabase/v2.36.0-site-catalog.sql','scripts/test-site-catalog.js','scripts/test-site-catalog-db.sql','supabase/v2.36.1-video-delete-impact.sql','supabase/v2.36.6-layout-stability.sql','scripts/test-layout-stability.js','supabase/v2.36.7-security-stability.sql','scripts/test-security-stability.js','supabase/v2.36.8-auth-stability.sql','scripts/test-auth-stability.js','scripts/check-legacy-floorplans.sql','supabase/v2.36.9-video-delete-scoped.sql','scripts/test-video-delete-scoped.js','scripts/test-video-delete-db.sql']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
+// Supabase JS: self-hosted copy must match the SRI hash used by js/boot.js (and the CDN fallback path allowed by CSP).
+{
+ const vendor=path.join(root,'vendor/supabase-js-2.118.0.umd.js');
+ const boot=fs.readFileSync(path.join(root,'js/boot.js'),'utf8');
+ const sri=(/supabaseIntegrity = '(sha384-[A-Za-z0-9+/=]+)'/.exec(boot)||[])[1];
+ if(!fs.existsSync(vendor))errors.push('vendor Supabase JS missing');
+ else if(!sri)errors.push('boot.js SRI hash missing');
+ else{const h='sha384-'+crypto.createHash('sha384').update(fs.readFileSync(vendor)).digest('base64');if(h!==sri)errors.push(`boot.js SRI ${sri} != vendor ${h}`);}
+ const csp=JSON.stringify(JSON.parse(fs.readFileSync(path.join(root,'vercel.json'),'utf8')));
+ if(!csp.includes('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/'))errors.push('CSP must keep the pinned Supabase CDN path for cached TV players');
+ if(/script-src[^;]*https:\/\/cdn\.jsdelivr\.net[ ;]/.test(csp))errors.push('CSP allows the whole jsDelivr CDN');
+}
+// TV 화면 리소스 리비전: 웹 버전 표기와 분리. version.js · player.html · player-sw.js 가 같은 값이어야 한다.
+{
+ const vjs=fs.readFileSync(path.join(root,'js/version.js'),'utf8'),ph=fs.readFileSync(path.join(root,'player.html'),'utf8'),sw=fs.readFileSync(path.join(root,'player-sw.js'),'utf8');
+ const rv=(/CLINIC_SIGNAGE_ASSET_REV\s*=\s*(\d+)/.exec(vjs)||[])[1],rs=(/const ASSET_REV=(\d+);/.exec(sw)||[])[1],rd=(/data-asset-rev="(\d+)"/.exec(ph)||[])[1];
+ const rq=[...ph.matchAll(/[?&](?:amp;)?r=(\d+)/g)].map(m=>m[1]);
+ if(!rv||rv!==rs||rv!==rd||!rq.length||rq.some(x=>x!==rv))errors.push(`asset revision mismatch: version.js=${rv} sw=${rs} data=${rd} urls=${rq.join(',')}`);
+ if(!sw.includes("'/vendor/supabase-js-2.118.0.umd.js'"))errors.push('player-sw.js must cache vendored Supabase JS for offline playback');
+ if(/catch\(_\)\{\}\}\s*\n?\s*await self\.skipWaiting/.test(sw)&&/for\(const url of \[\.\.\.SHELL/.test(sw))errors.push('player-sw.js must not ignore shell download failures');
+}
+for(const f of ['supabase/v2.36.9-desktop-player-1.2.2.sql','supabase/v2.36.9-desktop-player-1.2.3.sql','supabase/v2.36.9-desktop-player-1.2.4.sql','desktop-player/src/update-keys.json','.github/workflows/desktop-player.yml']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
 if(errors.length){console.error('Deployment consistency FAILED:\n'+errors.join('\n'));process.exit(1);}
 console.log(`Deployment consistency OK: ${version}`);

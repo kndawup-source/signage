@@ -44,6 +44,20 @@ if (!fs.existsSync(exe)) { console.error(`없음: ${exe} (먼저 electron-builde
   console.log('exe 아이콘/버전 정보 적용:', exe);
 }
 
+// Per-package recovery record, independent of mutable update-state or prior folder names.
+const records = [];
+function walkRequired(dir, rel = '') {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const r = rel ? `${rel}/${entry.name}` : entry.name;
+    if (['csp-install-files.ini','.csp-complete'].includes(r)) continue;
+    if (entry.isDirectory()) walkRequired(path.join(dir, entry.name), r);
+    else if (entry.isFile()) records.push([r, fs.statSync(path.join(dir, entry.name)).size]);
+  }
+}
+walkRequired(unpacked);
+const rec = ['format=2', `version=${version}`, `count=${records.length}`, ...records.sort((a,b)=>a[0].localeCompare(b[0])).flatMap(([r,n],i)=>[`file_${i}_path=${r}`,`file_${i}_size=${n}`])].join('\r\n')+'\r\n';
+fs.writeFileSync(path.join(unpacked,'csp-install-files.ini'), Buffer.concat([Buffer.from([255,254]), Buffer.from(rec,'utf16le')]));
+
 // 2) NSIS
 function findMakensis() {
   if (process.env.MAKENSIS) return process.env.MAKENSIS;

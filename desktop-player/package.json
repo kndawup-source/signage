@@ -1,7 +1,7 @@
 {
   "name": "clinic-signage-player",
   "productName": "Clinic Signage Player",
-  "version": "1.2.1",
+  "version": "1.2.4",
   "description": "Clinic Signage TV 송출 플레이어 (Windows / macOS)",
   "author": "dasaft",
   "license": "UNLICENSED",
@@ -9,11 +9,15 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test test/unit/*.test.js",
+    "test:e2e": "node test/e2e/run.js",
     "dist:win": "electron-builder --win dir --x64 && node build/win-finish.js",
     "dist:mac": "electron-builder --mac dmg zip --x64 --arm64",
-    "dist": "electron-builder --win --mac"
+    "dist:mac-zip": "electron-builder --mac zip --x64 --arm64",
+    "manifest": "node build/make-update-manifest.js"
   },
   "devDependencies": {
+    "acorn": "^8.19.0",
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
     "resedit": "^2.0.3"
@@ -63,7 +67,8 @@
       "icon": "build/icon.png",
       "category": "public.app-category.utilities",
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "minimumSystemVersion": "11.0"
     },
     "dmg": {
       "artifactName": "ClinicSignagePlayer-${version}-mac-${arch}.${ext}",
@@ -73,6 +78,7 @@
       "ko",
       "en-US"
     ],
-    "publish": null
+    "publish": null,
+    "afterPack": "build/mac-adhoc-sign.js"
   }
 }
