@@ -11,6 +11,7 @@ function createCommandStore(store, { now = () => Date.now() } = {}) {
     store.write(s);
   };
   return {
+    clear() { save({ items: {}, order: [] }); },
     get(id) { return read().items[id] || null; },
     has(id) { return !!read().items[id]; },
     /** 새 명령이면 기록하고 true, 이미 받은 명령이면 false */

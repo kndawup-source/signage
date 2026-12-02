@@ -29,6 +29,8 @@
   const OFFLINE_CACHE_MAX_RETRY_MS = 30*60*1000;
   const MIN_ACTIVE_BUFFER_FOR_OFFLINE_SEC = 4;
   const APP_VERSION = String(window.CLINIC_SIGNAGE_VERSION || '2.35.76');
+  // 화면 리소스 리비전(웹 버전 표기와 별개). 같은 웹 버전에서 화면 파일만 바뀌어도 영상 경계에서 새로고침한다.
+  const APP_ASSET_REV = Number.parseInt(window.CLINIC_SIGNAGE_ASSET_REV, 10) || 0;
   // 배포 버전의 기준은 TV가 실제로 실행하게 될 js/version.js 하나다.
   // (예전에는 player-release.json을 따로 봐서, 두 파일이 어긋나게 배포되면 영상이 끝날 때마다 새로고침을 반복했다.)
   const RELEASE_URL='/js/version.js';
@@ -44,6 +46,20 @@
   const revokedKey=`clinic-signage:revoked:${key||'none'}`;
   let credentialRevoked=false;
   try{credentialRevoked=localStorage.getItem(revokedKey)==='1';}catch(_){}
+  const pauseStorageKey=`clinic-signage:admin-pause:${key||'none'}`;
+  let confirmedRoomPause=null;
+  try{const v=localStorage.getItem(pauseStorageKey);if(v==='1'||v==='0')confirmedRoomPause=v==='1';}catch(_){}
+  function rememberRoomPause(data){
+    if(typeof data?.room?.paused!=='boolean')return;
+    const next=data.room.paused;
+    if(confirmedRoomPause===next)return;
+    confirmedRoomPause=next;
+    if(!PREVIEW)try{localStorage.setItem(pauseStorageKey,next?'1':'0');}catch(_){}
+  }
+  function withRoomPause(data){
+    if(!data?.room||confirmedRoomPause===null||data.room.paused===confirmedRoomPause)return data;
+    return {...data,room:{...data.room,paused:confirmedRoomPause}};
+  }
   let state = null;
   let index = 0;
   let lastStateSig = '';
@@ -370,7 +386,7 @@
       const items=cacheablePlaylistItems(cached);
       if(!items.length||items.length!==cached.playlist.length)return null;
       for(const video of items){if(!(await cachedMediaIsComplete(cache,video)))return null;}
-      return credentialRevoked?null:cached;
+      return credentialRevoked?null:withRoomPause(cached);
     }catch(_){return null;}
   }
   async function cacheOnePlaylistVideo(cache,v,token,forceRefresh=false){
@@ -697,6 +713,10 @@
     const m=/CLINIC_SIGNAGE_VERSION\s*=\s*['"](\d+\.\d+\.\d+)['"]/.exec(String(text||''));
     return m?m[1]:null;
   }
+  function parseDeployedRevision(text){
+    const m=/CLINIC_SIGNAGE_ASSET_REV\s*=\s*(\d{1,4})/.exec(String(text||''));
+    return m?Number(m[1]):0;
+  }
   async function checkForPlayerUpdate(force=false){
     if(credentialRevoked)return;
     if(updateCheckBusy)return;
@@ -704,9 +724,11 @@
     updateCheckBusy=true;lastUpdateCheckAt=now;
     try{
       const r=await fetch(`${RELEASE_URL}?t=${now}`,{cache:'no-store'});if(!r.ok)throw new Error(`release_http_${r.status}`);
-      const latest=parseDeployedVersion(await r.text());if(!latest)throw new Error('release_parse_failed');
+      const releaseText=await r.text();
+      const latest=parseDeployedVersion(releaseText);if(!latest)throw new Error('release_parse_failed');
       updateCheckFailures=0;
-      if(versionCompare(latest,APP_VERSION)<=0){
+      const newerAssets=versionCompare(latest,APP_VERSION)===0&&parseDeployedRevision(releaseText)>APP_ASSET_REV;
+      if(versionCompare(latest,APP_VERSION)<=0&&!newerAssets){
         // 서버가 같은(또는 낮은) 버전이면 대기 중이던 업데이트도 취소
         if(updatePendingVersion||updateError){updatePendingVersion=null;updateError=null;scheduleReport(0);}
         return;
@@ -848,7 +870,7 @@
      Track each invocation to avoid an old timer touching a newer owner of the slot. */
   const playAttemptEpoch=new WeakMap();
   function playWithDeadline(el,timeoutMs=6000){
-    if(credentialRevoked)return Promise.resolve(false);
+    if(credentialRevoked||state?.room?.paused)return Promise.resolve(false);
     if(!el)return Promise.resolve(false);
     const epoch=(playAttemptEpoch.get(el)||0)+1;
     playAttemptEpoch.set(el,epoch);
@@ -864,7 +886,7 @@
       resolve(false);
     },timeoutMs);});
     const play=Promise.resolve().then(()=>{
-      if(playAttemptEpoch.get(el)!==epoch)return false;
+      if(playAttemptEpoch.get(el)!==epoch||credentialRevoked||state?.room?.paused)return false;
       return el.play();
     }).then(result=>result===false?false:true,()=>false);
     return Promise.race([play,deadline]).then(ok=>ok&&playAttemptEpoch.get(el)===epoch)
@@ -1192,7 +1214,10 @@
     const vol=roomVolume();
     slots.forEach(v=>{if(v&&Math.abs(v.volume-vol)>0.01)v.volume=vol;});
     softUnmute(el);
-    if(state.room.paused){if(!el.paused)el.pause();}
+    if(state.room.paused){
+      clearTimeout(recoveryTimer);cancelPreroll();
+      slots.forEach(v=>{if(v){playAttemptEpoch.set(v,(playAttemptEpoch.get(v)||0)+1);try{v.pause();}catch(_){}}});
+    }
     else if(el.paused&&!el.ended&&!backgrounded())playElement(el);
     queueHeartbeat(true);
   }
@@ -1203,7 +1228,7 @@
     const previousState=state,previousIndex=index;
     const previousPlaylistSig=lastPlaylistSig,previousStateSig=lastStateSig;
     try{
-      const next=verified;
+      const next=withRoomPause(verified);
       const serverTime=pendingPlaylistServerTime;
       if(!next||next.mode==='closed')return false;
       // Don't mark the new manifest as known-good until it has actually
@@ -1304,6 +1329,7 @@
       if(fromPoll)consecutivePollFailures=0;
       if(data===null){stopRevokedPlayer();return;}
       if(!data)return;
+      rememberRoomPause(data);
       updateServerClock(data.server_time,requestStarted,Date.now());
       if(lastNonce===null)lastNonce=data.room.reload_nonce;
       else if(data.room.reload_nonce!==lastNonce){clearPosition();intentionalNavigation=true;try{const u=new URL(location.href);u.searchParams.set('_remote_reload',String(Date.now()));location.replace(u.toString());}catch(_){location.reload();}return;}
@@ -1386,7 +1412,7 @@
     if(credentialRevoked){stopRevokedPlayer();return;}
     try{
       const saved=readJsonStorage(savedKey),offline=await verifiedOfflineReadyState();
-      const initial=(!navigator.onLine&&offline)||saved||offline;
+      const initial=withRoomPause((!navigator.onLine&&offline)||saved||offline);
       if(!credentialRevoked&&initial?.playlist){state=initial;updatePlayerTabTitle(state);lastPlaylistSig=playlistSignature(initial);lastStateSig=stateSignature(initial);index=restoredIndex(initial);renderFull();}
     }catch(_){}
   }
@@ -1401,11 +1427,11 @@
     await cache.put(url,response);const keys=await cache.keys();await Promise.all(keys.filter(r=>r.url!==new URL(url,location.href).href).map(r=>cache.delete(r)));return true;
   }
   async function playEmergencyCached(){
-    if(credentialRevoked)return false;
+    if(credentialRevoked||state?.room?.paused)return false;
     const url=emergencyUrl();if(!url||!('caches' in window))return false;
     try{
       const cache=await caches.open(EMERGENCY_CACHE),response=await cache.match(url);if(!response)return false;
-      const blob=await response.blob();if(credentialRevoked)return false;clearEmergencyObjectUrl();emergencyObjectUrl=URL.createObjectURL(blob);ensureSurface();
+      const blob=await response.blob();if(credentialRevoked||state?.room?.paused)return false;clearEmergencyObjectUrl();emergencyObjectUrl=URL.createObjectURL(blob);ensureSurface();
       const target=inactiveSlotIndex(),nextEl=slots[target],currentEl=activeVideoEl();switchToken++;
       try{nextEl.pause();}catch(_){}nextEl.loop=true;nextEl.dataset.videoId=String(state?.emergency_video?.id||'emergency');nextEl.dataset.mediaUrl=emergencyObjectUrl;nextEl.src=emergencyObjectUrl;applyAudio(nextEl);nextEl.load();
       if(!(await waitUntilPlayable(nextEl,switchToken)))return false;
@@ -1430,7 +1456,7 @@
      failure. Only one recovery pass runs at a time so failures are not double-counted. */
   let mediaFailureBusy=false;
   async function handleMediaFailure(v,failedIndex){
-    if(!state||state.mode==='closed'||mediaFailureBusy||backgrounded())return;
+    if(!state||state.mode==='closed'||state.room?.paused||mediaFailureBusy||backgrounded())return;
     mediaFailureBusy=true;
     try{await handleMediaFailureOnce(v,failedIndex);}finally{mediaFailureBusy=false;}
   }
@@ -1464,7 +1490,26 @@
 
   function scheduleExpiry(){clearTimeout(expireTimer);if(!state?.session_expires_at)return;const ms=new Date(state.session_expires_at).getTime()-serverNow();if(ms>0)expireTimer=setTimeout(fetchState,ms+1200);}
   function scheduleTransition(){clearTimeout(transitionTimer);if(!state?.next_transition_at)return;const ms=new Date(state.next_transition_at).getTime()-serverNow();if(ms>0)transitionTimer=setTimeout(fetchState,ms+500);}
-  function playbackState(){if(state?.mode==='closed')return 'closed';const el=activeVideoEl();if(backgrounded()&&el&&!el.error&&!state?.room?.paused)return el.ended?'ended':(el.paused?'loading':'playing');if(!el)return list().length?'loading':'idle';if(lastError&&!emergencyPlaying)return 'error';if(state?.room?.paused)return 'paused';if(transitionInProgress)return confirmedPlaybackState==='playing'?'playing':'loading';if(emergencyPlaying)return 'emergency';if(el.ended)return 'ended';if(el.paused)return 'paused';if(el.readyState<3)return 'loading';if(confirmedPlaybackState==='playing')return 'playing';return 'playing';}
+  function playbackState(){if(state?.mode==='closed')return 'closed';if(state?.room?.paused)return 'paused';const el=activeVideoEl();if(backgrounded()&&el&&!el.error&&!state?.room?.paused)return el.ended?'ended':(el.paused?'loading':'playing');if(!el)return list().length?'loading':'idle';if(lastError&&!emergencyPlaying)return 'error';if(state?.room?.paused)return 'paused';if(transitionInProgress)return confirmedPlaybackState==='playing'?'playing':'loading';if(emergencyPlaying)return 'emergency';if(el.ended)return 'ended';if(el.paused)return 'paused';if(el.readyState<3)return 'loading';if(confirmedPlaybackState==='playing')return 'playing';return 'playing';}
+  // 설치형 플레이어(데스크톱 앱)가 읽는 명시적 재생 상태. 화면을 바꾸지 않는 읽기 전용 값이다.
+  // playing / emergency / transition / loading / idle_closed / paused / no_content / error / revoked
+  function explicitPlayerState(){
+    const el=activeVideoEl(),items=list();
+    const expects=!!state&&state.mode!=='closed'&&!state?.room?.paused&&(items.length>0||!!state?.emergency_video);
+    let s;
+    if(credentialRevoked)s='revoked';
+    else if(!state)s='loading';
+    else if(state.mode==='closed')s='idle_closed';
+    else if(state?.room?.paused)s='paused';
+    else if(emergencyPlaying)s='emergency';
+    else if(!items.length)s='no_content';
+    else if(transitionInProgress)s='transition';
+    else if((lastError&&!emergencyPlaying)||confirmedPlaybackState==='error'||el?.error)s='error';
+    else if(!el||el.readyState<3||el.paused)s='loading';
+    else s='playing';
+    return {state:s,expects_playback:expects,mode:String(state?.mode||''),video_id:String((emergencyPlaying?state?.emergency_video?.id:current()?.id)||''),asset_rev:APP_ASSET_REV,version:APP_VERSION};
+  }
+  try{Object.defineProperty(window,'__CLINIC_SIGNAGE_PLAYER_STATE__',{configurable:true,get(){try{return explicitPlayerState();}catch(_){return {state:'unknown'};}}});}catch(_){}
   function buildLiveStatus(){
     const el=activeVideoEl(),v=emergencyPlaying?state?.emergency_video:current(),items=list(),currentIndex=items.length?(index%items.length):0,nextVideo=items.length>1?items[(currentIndex+1)%items.length]:null;
     const waitingForHealthyBoundary=Boolean(pendingReadyForCommit()&&!normalMediaIsBroken()&&

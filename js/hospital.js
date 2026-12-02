@@ -404,6 +404,8 @@
   // TV 상태는 Signage.tvStatus 하나로 판정한다 (대시보드·층별·상세·필터 공통).
   // 반환: {cat: live|standby|unpaired|issue|manual, key: 상세 상태, label: 상세 문구, catLabel: 분류 문구}
   function roomDisplayStatus(r){
+    const native=r?.desktop?.report?.playback?.state;
+    if(displayControlMode(r)!=='manual'&&desktopIsFresh(r)&&['stopped','hidden'].includes(native))return {cat:'standby',key:'idle',label:native==='stopped'?'현장 송출 중지':'화면 숨김',catLabel:Signage.TV_CATEGORY_LABEL.standby};
     return Signage.tvStatus(r,{now:monitor.serverNow(),ack:ackState.get(r?.id),settings:state.site?.active===false?{weekday_enabled:false,saturday_enabled:false,sunday_enabled:false}:(state.siteSettings||{})});
   }
   const tvCat=(r)=>roomDisplayStatus(r).cat;
@@ -414,6 +416,7 @@
   // Classification uses only fresh player telemetry; a missing heartbeat cannot prove an internet fault.
   function playerCause(r){
     const s=r?.player_status||{};
+    if(displayControlMode(r)!=='manual'&&desktopIsFresh(r)&&['stopped','hidden'].includes(r?.desktop?.report?.playback?.state))return {label:r.desktop.report.playback.state==='stopped'?'현장 송출 중지':'화면 숨김',detail:'설치형 프로그램은 연결되어 있습니다.',action:'현장 트레이 메뉴에서 다시 시작하거나 화면을 표시하세요.'};
     if(displayControlMode(r)==='manual')return {label:'현장 수동 운영',detail:'자동 진단 대상이 아닙니다.',action:'현장 담당자에게 확인하세요.'};
     const seen=r?.last_seen_at?new Date(r.last_seen_at).getTime():NaN;
     const age=Number.isFinite(seen)?monitor.serverNow()-seen:Infinity;
@@ -421,7 +424,7 @@
     const play=String(s.playback_state||'').toLowerCase();
     if(s.online===false)return {label:'PC 네트워크 연결 없음',detail:'마지막 플레이어 보고에서 브라우저가 오프라인 상태였습니다.',action:'PC의 인터넷 연결과 네트워크 장비를 확인하세요.'};
     if(s.visibility_state==='hidden')return {label:'플레이어 탭 숨김',detail:'브라우저가 탭 숨김 또는 최소화 상태를 보고했습니다. 다른 창의 실제 가림 여부는 확인할 수 없습니다.',action:'플레이어 창을 전면에 표시하고 전체화면 상태를 확인하세요.'};
-    if(s.visibility_state==='visible'&&s.window_focused===false)return {label:'플레이어 포커스 없음',detail:'다른 창이 활성화됐을 가능성이 있지만 실제 가림 여부는 확인되지 않았습니다.',action:'PC에서 다른 창이 플레이어를 가리는지 확인하세요.'};
+    if(s.visibility_state==='visible'&&s.window_focused===false&&!desktopIsFresh(r))return {label:'플레이어 포커스 없음',detail:'다른 창이 활성화됐을 가능성이 있지만 실제 가림 여부는 확인되지 않았습니다.',action:'PC에서 다른 창이 플레이어를 가리는지 확인하세요.'};
     if(s.mode==='closed'||play==='closed'||s.operating_active===false)return {label:'운영시간 외',detail:'운영시간 설정에 따라 재생하지 않는 상태입니다.',action:'병원 운영시간과 예외 휴무 설정을 확인하세요.'};
     if(r.paused||play==='paused')return {label:'일시정지',detail:'TV가 일시정지 상태입니다.',action:'TV 일시정지 설정을 확인하세요.'};
     if(s.error||play==='error'||Number(s.failed_video_count||0)>0)return {label:'영상 재생 오류',detail:String(s.error||'일부 영상이 재생되지 않았습니다.').slice(0,140),action:'영상 파일·재생목록·코덱을 확인하세요.'};
@@ -522,7 +525,7 @@
       case 'verifying':return {value:`v${up.target||'?'} 설치 후 실제 재생 확인 중${up.verify?.boot>1?` (재시작 ${up.verify.boot}회)`:''}`,tone:'warn',needs};
       case 'rolling_back':return {value:'이전 버전으로 복구 중',tone:'bad',needs};
       case 'held':return {value:`업데이트 일시 중지${up.policy?.hold?' (관리 정책)':up.halted?' (배포 중지)':''}`,tone:'neutral',needs};
-      case 'failed':return {value:`업데이트 실패${up.error?` · ${up.error}`:''}`,tone:'bad',needs};
+      case 'failed':if(up.error==='manifest_http_404')return {value:'자동 업데이트 미설정',tone:'neutral',needs};return {value:`업데이트 실패${up.error?` · ${up.error}`:''}`,tone:'bad',needs};
       case 'rolled_back':return {value:`이전 버전으로 복구됨${up.error?` · ${up.error}`:''}`,tone:'bad',needs};
       case 'unsupported':return {value:`자동 업데이트 불가${up.unsupported_reason||up.error?` · ${up.unsupported_reason||up.error}`:''}`,tone:'bad',needs};
       default:
@@ -546,8 +549,11 @@
     else if(['idle_closed','paused','no_content'].includes(pb.player_state))play={value:pb.player_state==='idle_closed'?'운영시간 외 (정상 대기)':pb.player_state==='paused'?'일시정지 (정상 대기)':'송출할 영상 없음',tone:pb.player_state==='no_content'?'warn':'neutral'};
     else if(pb.playing)play={value:'영상 재생 확인 (화면 재생 시간 증가)',tone:'good'};
     else play={value:DESKTOP_PLAY[pb.state]||pb.state||'—',tone:['paused','ended','message','no_video'].includes(pb.state)&&pb.server_expects===false?'neutral':'warn'};
+    if(fresh && (pb.state==='stopped'||pb.state==='hidden'))play={value:pb.state==='stopped'?'현장 송출 중지':'화면 숨김',tone:'neutral'};
     const upd=desktopUpdateText(d,rep);
+    const modeLabel=({background:'배경 전체화면',dedicated:'전용 송출',windowed:'일반 창'})[disp.presentation_mode];
     const notes=[];
+    if(modeLabel)notes.push(`송출 모드: ${modeLabel}`);
     if(d.other_device_at&&monitor.serverNow()-new Date(d.other_device_at).getTime()<3600000)notes.push('같은 TV 키로 다른 PC가 함께 보고하고 있습니다. 한 PC만 연결하세요.');
     if(rep.recovery?.count_24h)notes.push(`최근 24시간 자동 복구 ${rep.recovery.count_24h}회${rep.recovery.last?` (마지막: ${rep.recovery.last})`:''}`);
     if(rep.online===false)notes.push('PC가 인터넷 연결 끊김을 보고했습니다 (저장된 영상으로 송출).');
@@ -607,6 +613,7 @@
       else if(play==='stopped')playback={value:'재생 중단',tone:'bad'};
       else playback={value:'대기',tone:'neutral'};
     }
+    if(!manual&&desktopIsFresh(r)){const pb=r.desktop?.report?.playback||{};conn={value:'설치형 프로그램 연결',tone:'good'};if(pb.state==='stopped'||pb.state==='hidden')playback={value:pb.state==='stopped'?'현장 송출 중지':'화면 숨김',tone:'neutral'};else if(pb.player_state==='paused')playback={value:'일시정지 확인',tone:'neutral'};else if(pb.playing)playback={value:'영상 재생 확인',tone:'good'};}
     let cache={value:'확인 불가',tone:'neutral'};
     if(manual)cache={value:'자동 확인 제외',tone:'neutral'};
     else if(fresh){
@@ -635,7 +642,7 @@
       <div class="tv-diag-top"><div class="tv-diag-heading"><span class="tv-diag-eyebrow">TV 상태 확인</span><strong> ${esc(summary)}</strong></div><span class="tv-diag-indicator tv-diag-${tone}">${esc(issue?'확인 필요':playback.tone==='good'?'재생 보고':'상태 확인')}</span></div>
       <div class="tv-diag-steps">${mainItems.map(([label,item])=>`<div class="tv-diag-step"><span class="tv-diag-dot tone-${esc(item.tone)}" aria-hidden="true"></span><span class="tv-diag-step-label">${esc(label)}</span><strong>${esc(item.value)}</strong></div>`).join('')}</div>
       ${issue?`<div class="tv-diag-help"><span class="tv-diag-help-icon" aria-hidden="true">!</span><div><b>${headline}</b><p>${esc(action)}</p></div></div>`:''}
-      ${desktopDiagHtml(r)}
+      ${dbFeature('desktop_control_v1')&&!manual?`<button type="button" class="btn small" data-tv-pause="${esc(r.id)}" data-paused="${r.paused?'false':'true'}">${r.paused?'송출 재개':'송출 일시정지'}</button>`:''}${desktopDiagHtml(r)}
       <div class="tv-diag-footer"><span>${esc(lastReportLabel(r))}</span><details class="tv-diagnostics-more"><summary>자세히 보기</summary><div class="tv-diagnostics-more-body"><p class="tv-diag-limitation">실제 모니터 출력 여부는 원격에서 확인할 수 없습니다.</p>${detailItems.map(x=>`<div class="tv-diagnostics-item"><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div></details></div>
     </section>`;
   }
@@ -657,13 +664,15 @@
   function roomIssueReason(r){
     const mode=displayControlMode(r);
     if(mode==='manual')return r.manual_check_status==='checked'?(r.manual_checked_at?`수동 확인 · ${new Date(r.manual_checked_at).toLocaleDateString('ko-KR')}`:'수동 확인 완료'):'현장 수동 확인 필요';
+    const native=r?.desktop?.report?.playback?.state;
+    if(desktopIsFresh(r)&&['stopped','hidden'].includes(native))return native==='stopped'?'현장 송출 중지 · 트레이에서 시작':'화면 숨김 · 트레이에서 표시';
     const h=roomHealth(r),st=r.player_status||{},ack=ackState.get(r.id);
     const status=roomDisplayStatus(r);
     if(status.cat==='unpaired')return '아직 플레이어가 연결되지 않았습니다';
     if(status.cat==='standby'&&h==='offline')return `운영시간 외 · ${lastReportLabel(r)}`;
     const diagnosis=playerCause(r);
     if(h==='offline')return `${diagnosis.label} · ${lastReportLabel(r)}`;
-    if(st.online===false||st.visibility_state==='hidden'||(st.visibility_state==='visible'&&st.window_focused===false))return diagnosis.label;
+    if(st.online===false||st.visibility_state==='hidden'||(st.visibility_state==='visible'&&st.window_focused===false&&!desktopIsFresh(r)))return diagnosis.label;
     if(String(st.playback_state||'').toLowerCase()==='stopped')return `플레이어 연결 종료 · ${lastReportLabel(r)}`;
     const upd=playerUpdateState(st);
     if(upd?.issue)return `${upd.label} · ${upd.detail}`;
@@ -957,7 +966,7 @@
   function floorQuickTvList(rooms){
     rooms=[...rooms].sort(layoutRoomSort);
     if(!rooms.length)return '<div class="floor-ops-empty">이 층에는 등록된 TV가 없습니다. 설정에서 TV를 추가하세요.</div>';
-    return `<section class="floor-ops-tv-section"><div class="floor-ops-tv-heading"><h3>이 층의 TV</h3><small>≡ 손잡이를 끌어 순서 변경</small></div><div class="floor-tv-tools"><input type="search" id="floorTvSearch" placeholder="TV 이름 검색" aria-label="TV 검색"><select id="floorTvFilter" aria-label="상태 필터"><option value="">전체 상태</option>${TV_CAT_ORDER.map(c=>`<option value="${c}">${TV_CAT_LABEL[c]}</option>`).join('')}</select><label><input type="checkbox" id="floorTvSelectAll"> 전체 선택</label><select id="floorTvBulkPlaylist" aria-label="재생목록"><option value="">재생목록 선택</option>${state.playlists.filter(p=>p.active!==false&&(p.site_id==null||p.site_id===targetSiteId)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small" type="button" id="floorTvApply">일괄 적용</button><button class="btn small" type="button" id="floorTvReload">선택 TV 새로고침</button></div><div class="floor-ops-tv-grid" data-tv-sort-list>${rooms.map(r=>{
+    return `<section class="floor-ops-tv-section"><div class="floor-ops-tv-heading"><h3>이 층의 TV</h3><small>≡ 손잡이를 끌어 순서 변경</small></div><div class="floor-tv-tools"><input type="search" id="floorTvSearch" placeholder="TV 이름 검색" aria-label="TV 검색"><select id="floorTvFilter" aria-label="상태 필터"><option value="">전체 상태</option>${TV_CAT_ORDER.map(c=>`<option value="${c}">${TV_CAT_LABEL[c]}</option>`).join('')}</select><label><input type="checkbox" id="floorTvSelectAll"> 전체 선택</label><select id="floorTvBulkPlaylist" aria-label="재생목록"><option value="">재생목록 선택</option>${state.playlists.filter(p=>p.active!==false&&(p.site_id==null||p.site_id===targetSiteId)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small" type="button" id="floorTvApply">일괄 적용</button><button class="btn small" type="button" id="floorTvReload">선택 TV 새로고침</button>${dbFeature('desktop_control_v1')?'<button class="btn small" id="floorTvPause">선택 TV 일시정지</button><button class="btn small" id="floorTvResume">선택 TV 재개</button>':''}</div><div class="floor-ops-tv-grid" data-tv-sort-list>${rooms.map(r=>{
       const st=roomDisplayStatus(r),current=currentVideoForRoom(r),manual=displayControlMode(r)==='manual';
       // Existing roomCard is reused in-place, so video ordering and save handlers
       // are not duplicated or reimplemented. Its summary is visually hidden here.
@@ -2251,6 +2260,12 @@
 
   async function markManualChecked(roomId){const r=roomById(roomId);if(!r)return;const checked=r.manual_check_status!=='checked';const {error}=await db.rpc('staff_mark_manual_display_checked',{p_room:roomId,p_checked:checked});if(error)return toast(error.message,'error');toast(checked?'현장 관리 TV 확인 완료':'미확인 상태로 변경했습니다.');await load();}
 
+  async function setSelectedPause(ids,paused){
+    if(!ids.length)return toast('TV를 선택하세요.','error');
+    if(!confirm(`${ids.length}대 TV ${paused?'일시정지':'재개'} 설정을 저장할까요?`))return;
+    try{const {data,error}=await db.rpc('hospital_set_selected_pause',{p_site:targetSiteId,p_rooms:ids,p_paused:paused});if(error)throw error;toast(`${data}대 설정 저장 · 실제 적용은 TV 상태에서 확인하세요.`);await load();}catch(e){toast(e.message||String(e),'error');}
+  }
+  document.addEventListener('click',e=>{const b=e.target.closest?.('[data-tv-pause]');if(!b)return;e.preventDefault();e.stopPropagation();void setSelectedPause([b.dataset.tvPause],b.dataset.paused==='true');},true);
   function bindFloorTvTools(){
     const cards=qsa('.floor-ops-tv[data-tv-id]'),search=qs('#floorTvSearch'),filter=qs('#floorTvFilter');if(!search)return;
     const applyFilter=()=>{const q=search.value.trim().toLowerCase(),cat=filter.value;cards.forEach(el=>{const r=roomById(el.dataset.tvId);el.hidden=!(r&&String(r.name).toLowerCase().includes(q)&&(!cat||tvCat(r)===cat));});};
@@ -2259,6 +2274,8 @@
     cards.forEach(el=>{qs('[data-floor-tv-select]',el)?.addEventListener('click',e=>e.stopPropagation());qs('summary',el)?.addEventListener('click',e=>{if(e.target.closest('input,button'))return;qs(`[data-staff-floor-room="${el.dataset.tvId}"]`)?.click();});});
     const selected=()=>cards.filter(el=>!el.hidden&&qs('[data-floor-tv-select]',el)?.checked).map(el=>roomById(el.dataset.tvId)).filter(Boolean);
     const run=async(reload)=>{if(floorBulkBusy)return;const rooms=selected().filter(r=>!reload||displayControlMode(r)!=='manual'),playlist=qs('#floorTvBulkPlaylist')?.value;if(!rooms.length||(!reload&&!playlist))return toast('TV와 필요한 재생목록을 선택하세요.','error');if(!confirm(`${rooms.length}대 TV에 ${reload?'새로고침 명령을 전송':'재생목록을 적용'}할까요?`))return;floorBulkBusy=true;let ok=0,failed=0;try{if(reload){if(!dbFeature('selected_reload_v1'))throw new Error(dbVersionMessage());const {data,error}=await db.rpc('hospital_reload_selected_players',{p_site:targetSiteId,p_rooms:rooms.map(r=>r.id)});if(error)throw error;ok=Number(data)||0;failed=rooms.length-ok;}else{for(const r of rooms){try{const {error}=await db.rpc('staff_set_room_playlist',{p_room:r.id,p_playlist:playlist});if(error)throw error;ok++;if(displayControlMode(r)!=='manual')await signalRoom(r.id);}catch(e){failed++;}}}toast(reload?`${ok}대 명령 등록 · ${failed}대 실패 (실제 TV 적용 여부는 별도 확인)`:`${ok}대 재생목록 저장 · ${failed}대 실패`,failed?'error':undefined);await load();}catch(e){toast(e.message||'처리 실패','error');}finally{floorBulkBusy=false;}};
+    qs('#floorTvPause')?.addEventListener('click',()=>void setSelectedPause(selected().filter(r=>displayControlMode(r)!=='manual').map(r=>r.id),true));
+    qs('#floorTvResume')?.addEventListener('click',()=>void setSelectedPause(selected().filter(r=>displayControlMode(r)!=='manual').map(r=>r.id),false));
     qs('#floorTvApply')?.addEventListener('click',()=>void run(false));qs('#floorTvReload')?.addEventListener('click',()=>void run(true));
   }
   function bind(){

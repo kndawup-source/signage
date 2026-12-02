@@ -10,6 +10,8 @@
   $('hint').textContent = cfg.hint ? `송출 중 단축키 — ${cfg.hint} (작업표시줄 아이콘 메뉴에서도 가능)` : '모니터가 여러 대인 PC에서는 업무 화면을 방해하지 않도록 단축키 대신 작업표시줄(메뉴 막대) 아이콘 메뉴를 사용합니다.';
   $('logPath').textContent = `로그: ${cfg.logPath}`;
 
+  if (cfg.displayIndex === -1) $('displayIndex').add(new Option('기존 지정 화면 (현재 연결되지 않음)', '-1', true, true));
+  $('presentationMode').value = cfg.presentationMode || 'background';
   for (const d of cfg.displays) $('displayIndex').add(new Option(d.label, String(d.index), false, d.index === Number(cfg.displayIndex || 0)));
   const hours = (sel, label) => {
     $(sel).add(new Option('사용 안 함', ''));
@@ -49,6 +51,7 @@
     autoStart: $('autoStart').checked,
     dailyReloadHour: $('dailyReloadHour').value,
     updateHour: $('updateHour').value,
+    presentationMode: $('presentationMode').value,
     displayIndex: $('displayIndex').value
   });
   const showError = (err) => { $('error').textContent = String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''); };

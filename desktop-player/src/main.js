@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Clinic Signage Player 1.2.2 — Windows / macOS 설치형 TV 송출 앱
+ * Clinic Signage Player 1.2.7 — Windows / macOS 설치형 TV 송출 앱
  *
  * 웹 플레이어(player.html)를 전체화면으로 띄우고, 24시간 무인 송출에 필요한 일을 맡는다.
  *  - 재생·오프라인 캐시·웹 콘텐츠 업데이트: 웹 플레이어(서비스워커)가 그대로 담당
@@ -24,6 +24,7 @@ const { createLogger } = require('./lib/logger');
 const { createJsonStore } = require('./lib/store');
 const urls = require('./lib/urls');
 const displays = require('./lib/displays');
+const presentation = require('./lib/presentation');
 const { PROBE_SCRIPT, nudgeScript, PlaybackWatchdog, expectsPlayback, atVideoBoundary, isEmergency } = require('./lib/watchdog');
 const { createCommandStore, evaluateCommand } = require('./lib/commands');
 const { Updater } = require('./lib/updater');
@@ -43,7 +44,7 @@ const DATA_DIR = app.getPath('userData');
 const APP_VERSION = (DEV && process.env.CLINIC_SIGNAGE_E2E_APP_VERSION) || app.getVersion();
 const MOD = process.platform === 'darwin' ? 'Cmd' : 'Ctrl';
 const HINT_TEXT = `설정 ${MOD}+Shift+F12  ·  새로고침 ${MOD}+Shift+R  ·  종료 ${MOD}+Shift+Q`;
-const LOCAL_PAGES = ['setup.html', 'offline.html', 'pairing.html', 'selftest.html'];
+const LOCAL_PAGES = ['setup.html', 'offline.html', 'pairing.html', 'selftest.html', 'stopped.html'];
 const RETRY_MS = 15000;
 const PROBE_MS = TIMING.probeMs || 15000;
 const LOOP_MS = TIMING.loopMs || 30000;
@@ -59,8 +60,8 @@ const log = createLogger({ dir: path.join(DATA_DIR, 'logs'), echo: DEV });
 // ---- 설정 ------------------------------------------------------------------
 function defaultConfig() {
   return {
-    playerUrl: '', baseUrl: urls.DEFAULT_BASE_URL, deviceId: '', autoStart: true, dailyReloadHour: 4, displayIndex: 0,
-    display: null, updateHour: 3, updateManifestUrl: '', disableGpu: false, lastRelaunchAt: 0
+    playerUrl: '', localStopped: false, baseUrl: urls.DEFAULT_BASE_URL, deviceId: '', autoStart: true, dailyReloadHour: 4, displayIndex: 0,
+    display: null, presentationMode: 'background', updateHour: 3, updateManifestUrl: '', disableGpu: false, lastRelaunchAt: 0
   };
 }
 const configStore = createJsonStore(path.join(DATA_DIR, 'player-config.json'), defaultConfig);
@@ -99,6 +100,11 @@ if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 let mainWindow = null;
 let tray = null;
 let allowQuit = false;
+let lastFullMode = 'background';
+let windowBounds = null;
+let placing = false;
+let userHidden = false; // session only: restart restores normal output
+let cursorQueue = Promise.resolve();
 let mode = 'player'; // player | setup | offline | pairing
 let retryTimer = null, unresponsiveTimer = null, probeTimer = null, loopTimer = null, updaterTimer = null, displayTimer = null;
 let confirmTimer = null, confirmBusy = false;
@@ -178,7 +184,9 @@ async function refreshServerExpectation(force = false) {
   serverExpect.lastRequestAt = Date.now();
   try {
     const r = await fetchText(`${playerOrigin()}/api/native-playlist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }, 10000);
+    if (key !== urls.keyFromPlayerUrl(readConfig().playerUrl)) return;
     if (!r.ok) {
+      if (r.status === 404) { try { if (JSON.parse(r.text)?.error === 'TV_NOT_FOUND') { revokeConnection(key); return; } } catch (_) {} }
       if (r.status === 404) serverExpect = { ...serverExpect, value: null, lastSuccessAt: Date.now(), room: null };
       return;
     }
@@ -238,34 +246,46 @@ function saveDisplaySelection(index) {
   writeConfig(cfg);
 }
 /** 송출 창을 대상 모니터에 맞춘다. 대상 모니터가 없으면 다른(업무용) 모니터를 덮지 않도록 숨긴다 */
-function placeWindow() {
-  if (!mainWindow) return;
-  if (mode === 'setup') return;
+function placeWindow(reveal = false) {
+  if (!mainWindow || mode === 'setup') return;
   const target = currentTarget();
-  if (!target) {
-    if (mainWindow.isVisible()) log('송출 모니터 없음 → 창 숨김', displayState.reason);
-    try { mainWindow.setKiosk(false); mainWindow.setAlwaysOnTop(false); } catch (_) {}
-    mainWindow.hide();
-    reporter?.poke();
-    return;
-  }
-  const b = target.bounds;
-  if (workstation) {
-    try { mainWindow.setKiosk(false); if (mainWindow.isFullScreen()) mainWindow.setFullScreen(false); } catch (_) {}
-    mainWindow.setFocusable(false);
-    mainWindow.setSkipTaskbar(true);
-    mainWindow.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
-    mainWindow.setAlwaysOnTop(true, 'screen-saver');
-    if (!mainWindow.isVisible()) mainWindow.showInactive();
-  } else {
-    mainWindow.setFocusable(true);
-    mainWindow.setSkipTaskbar(false);
-    mainWindow.setBounds({ x: b.x, y: b.y, width: b.width, height: b.height });
-    if (!mainWindow.isVisible()) mainWindow.show();
-    if (process.platform === 'darwin') mainWindow.setKiosk(true);
-    else { mainWindow.setFullScreen(true); mainWindow.setKiosk(true); }
-    mainWindow.setAlwaysOnTop(true, 'screen-saver');
-  }
+  if (!target && mainWindow.isVisible()) log('송출 모니터 없음 → 창 숨김', displayState.reason);
+  placing = true;
+  try { presentation.place(mainWindow, {
+    target, workstation, platform: process.platform, preference: readConfig().presentationMode,
+    hidden: (mode === 'stopped' || userHidden) && mode !== 'pairing', reveal, windowBounds
+  }); } finally { placing = false; }
+  if (!target) reporter?.poke();
+}
+// Serialize CSS swaps so repeated mode changes cannot leave an old cursor rule behind.
+function applyCursor() {
+  const win = mainWindow;
+  if (!win) return;
+  const wc = win.webContents;
+  cursorQueue = cursorQueue.catch(() => {}).then(async () => {
+    if (win !== mainWindow || wc.isDestroyed()) return;
+    if (win._cursorCSS) { await wc.removeInsertedCSS(win._cursorCSS).catch(() => {}); win._cursorCSS = null; }
+    if (mode === 'player' || mode === 'offline') {
+      win._cursorCSS = await wc.insertCSS(presentation.cursorCss(readConfig().presentationMode), { cssOrigin: 'user' });
+    }
+  }).catch(e => log('커서 설정 실패', e.message));
+}
+function setPresentation(value) {
+  const cfg = readConfig();
+  const previous = presentation.normalize(cfg.presentationMode);
+  if (previous !== 'windowed') lastFullMode = previous;
+  cfg.presentationMode = presentation.normalize(value); writeConfig(cfg);
+  if (mode !== 'setup') { placeWindow(); applyCursor(); }
+  updateTrayMenu(); reporter?.poke();
+}
+function toggleWindowMode() {
+  setPresentation(presentation.normalize(readConfig().presentationMode) === 'windowed' ? lastFullMode : 'windowed');
+}
+function setOutputHidden(hidden) {
+  if (mode !== 'player' && mode !== 'offline') return;
+  userHidden = !!hidden;
+  placeWindow(!userHidden);
+  updateTrayMenu(); reporter?.poke();
 }
 function onDisplaysChanged() {
   clearTimeout(displayTimer);
@@ -283,16 +303,19 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, sandbox: true, nodeIntegration: false,
-      backgroundThrottling: false, spellcheck: false
+      backgroundThrottling: false, spellcheck: false, disableHtmlFullscreenWindowResize: true
     }
   });
   const win = mainWindow;
   win.on('close', (e) => {
     if (allowQuit) return;
     e.preventDefault();
+    if (tray && (mode === 'player' || mode === 'offline')) { setOutputHidden(true); return; }
     log('창 닫기 차단 (종료는 단축키 또는 트레이 메뉴)');
     showHint(5000);
   });
+  const rememberBounds = () => { if (!placing && win === mainWindow && mode === 'player' && presentation.normalize(readConfig().presentationMode) === 'windowed' && win.isVisible()) windowBounds = win.getBounds(); };
+  win.on('resize', rememberBounds); win.on('move', rememberBounds);
   win.on('closed', () => { if (mainWindow === win) mainWindow = null; });
   // Windows 종료·재부팅·로그오프는 막지 않는다 (사용자 종료 표시 없이 종료 → 다음 로그인 때 자동 실행)
   win.on('query-session-end', () => { allowQuit = true; });
@@ -303,6 +326,11 @@ function createWindow() {
   wc.on('will-navigate', (e, url) => { if (!isAllowedNavigation(url)) { e.preventDefault(); log('외부 이동 차단', url); } });
   wc.on('will-redirect', (e, url) => { if (!isAllowedNavigation(url)) { e.preventDefault(); log('외부 리다이렉트 차단', url); } });
   wc.on('before-input-event', onKey);
+  win.on('enter-html-full-screen', () => {
+    if (win === mainWindow && presentation.normalize(readConfig().presentationMode) !== 'dedicated') {
+      wc.executeJavaScript('document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : null', false).catch(() => {});
+    }
+  });
   wc.on('render-process-gone', (_e, details) => {
     log('렌더러 종료', details);
     if (details.reason === 'clean-exit' || win !== mainWindow) return;
@@ -328,8 +356,8 @@ function createWindow() {
   wc.on('did-finish-load', () => {
     pageLoaded = true;
     lastLoadAt = Date.now();
-    if (mode === 'player') {
-      wc.insertCSS('html,body,*{cursor:none!important}').catch(() => {});
+    if (mode === 'player' || mode === 'offline') {
+      applyCursor();
       if (!startupHintShown && !workstation) { startupHintShown = true; showHint(HINT_MS); }
     }
   });
@@ -381,21 +409,54 @@ function startPage() { if (!readConfig().playerUrl) return showPairing(); showPl
 
 /** 플레이어 페이지 열기. 강력 새로고침(reloadIgnoringCache)은 서비스워커를 건너뛰므로 쓰지 않는다 */
 function showPlayer() {
+  if (readConfig().localStopped && readConfig().playerUrl) return showStopped();
   if (!mainWindow) return;
   const url = readConfig().playerUrl;
   if (!url) return showPairing();
   clearTimeout(retryTimer);
   mode = 'player';
+  mainWindow.webContents.setAudioMuted(false);
   placeWindow();
   log('플레이어 로드');
   watchdog.pageReloaded();
   mainWindow.loadURL(url).catch(() => {});
   updateTrayMenu();
 }
+// Local stop is persistent, deliberately separate from the administrator's room pause.
+function showStopped() {
+  if (!mainWindow) return;
+  clearTimeout(retryTimer); mode = 'stopped'; userHidden = true;
+  lastSample = null; lastWatch = null; pendingSoftReload = null;
+  mainWindow.webContents.setAudioMuted(true);
+  placeWindow();
+  mainWindow.loadFile(path.join(__dirname, 'stopped.html')).catch(() => {});
+  updateTrayMenu(); reporter?.poke();
+}
+function setLocalStopped(stopped) {
+  const cfg = readConfig(); if (!cfg.playerUrl) return;
+  cfg.localStopped = !!stopped; writeConfig(cfg);
+  if (stopped) showStopped(); else { userHidden = false; showPlayer(); }
+}
+function revokeConnection(key) {
+  const cfg = readConfig();
+  if (!key || urls.keyFromPlayerUrl(cfg.playerUrl) !== key) return;
+  cfg.playerUrl = ''; cfg.localStopped = false;
+  delete cfg.pendingPairing; delete cfg.siteId; delete cfg.updatePolicy;
+  writeConfig(cfg);
+  // Also replace the backup so a damaged settings file cannot resurrect the revoked key.
+  try { writeConfig(cfg); } catch (e) { log('연결 해제 백업 갱신 실패', e.message); }
+  clearTimeout(confirmTimer);
+  try { commandStore.clear(); } catch (e) { log('명령 기록 초기화 실패', e.message); }
+  if (reporter) { reporter.lastSuccessAt = 0; reporter.deviceManaged = null; }
+  serverExpect = { value: null, lastRequestAt: 0, lastSuccessAt: 0, room: null };
+  lastSample = null; lastWatch = null; pendingSoftReload = null;
+  showPairing();
+}
 function showPairing() {
   if (!mainWindow) return;
   clearTimeout(retryTimer);
   mode = 'pairing';
+  userHidden = false;
   placeWindow();
   mainWindow.loadFile(path.join(__dirname, 'pairing.html')).catch(() => {});
   updateTrayMenu();
@@ -406,6 +467,7 @@ function showSetup() {
   mode = 'setup';
   try { mainWindow.setKiosk(false); mainWindow.setFullScreen(false); mainWindow.setAlwaysOnTop(false); } catch (_) {}
   mainWindow.setFocusable(true);
+  mainWindow.setResizable(true);
   mainWindow.setSkipTaskbar(false);
   const { workArea } = screen.getPrimaryDisplay();
   const w = Math.min(760, workArea.width), h = Math.min(760, workArea.height);
@@ -418,6 +480,7 @@ function showSetup() {
 function showOffline(reason) {
   if (!mainWindow) return;
   mode = 'offline';
+  placeWindow();
   mainWindow.loadFile(path.join(__dirname, 'offline.html'), { query: { reason: String(reason || ''), retry: String(RETRY_MS / 1000), hint: workstation ? '' : HINT_TEXT } }).catch(() => {});
   scheduleRetry(RETRY_MS);
   updateTrayMenu();
@@ -441,7 +504,7 @@ function onKey(event, input) {
   if (input.type !== 'keyDown') return;
   const mod = process.platform === 'darwin' ? input.meta : input.control;
   if (!mod || !input.shift) {
-    if (mode === 'player' && (input.key === 'Escape' || input.key === 'F11')) { event.preventDefault(); showHint(5000); }
+    if ((mode === 'player' || mode === 'offline') && (input.key === 'Escape' || input.key === 'F11')) { event.preventDefault(); if (!input.isAutoRepeat) toggleWindowMode(); }
     if (mode === 'player' && input.alt && input.key === 'F4') showHint(5000);
     return;
   }
@@ -496,7 +559,14 @@ function updateTrayMenu() {
     { label: `Clinic Signage Player ${app.getVersion()}`, enabled: false },
     ...(up && up.phase !== 'idle' && up.phase !== 'succeeded' ? [{ label: `업데이트: ${up.phase}${up.target ? ` (${up.target})` : ''}`, enabled: false }] : []),
     { type: 'separator' },
+    { label: readConfig().localStopped ? '송출 시작' : '송출 중지', enabled: paired, click: () => setLocalStopped(!readConfig().localStopped) },
     { label: '설정 열기', accelerator: acc('F12'), click: () => showSetup() },
+    { label: userHidden ? '송출 화면 다시 표시' : '송출 화면 숨기기', enabled: paired && (mode === 'player' || mode === 'offline'), click: () => setOutputHidden(!userHidden) },
+    { label: '송출 모드', submenu: [
+      { label: '배경 송출 (다른 창 사용 가능)', type: 'radio', checked: presentation.normalize(readConfig().presentationMode) === 'background', click: () => setPresentation('background') },
+      { label: '전용 송출 (항상 위)', type: 'radio', checked: presentation.normalize(readConfig().presentationMode) === 'dedicated', click: () => setPresentation('dedicated') },
+      { label: '일반 창', type: 'radio', checked: presentation.normalize(readConfig().presentationMode) === 'windowed', click: () => setPresentation('windowed') }
+    ] },
     { label: '새로고침', accelerator: acc('R'), enabled: mode !== 'setup', click: () => softReload('tray') },
     { label: paired ? '다른 디스플레이로 다시 연결 (연결 코드)' : '연결 코드 화면', click: () => showPairing() },
     { type: 'separator' },
@@ -513,9 +583,11 @@ async function probeTick() {
   let res = null;
   if (mode === 'player') {
     if (wc.isLoading() && Date.now() - lastLoadAt < 90000) return;
+    const probedKey = urls.keyFromPlayerUrl(readConfig().playerUrl);
     let sample = null;
     try { sample = await withTimeout(wc.executeJavaScript(PROBE_SCRIPT, true), 10000); } catch (_) { sample = null; }
-    if (!mainWindow || mode !== 'player') return;
+    if (!mainWindow || mainWindow.webContents !== wc || mode !== 'player' || probedKey !== urls.keyFromPlayerUrl(readConfig().playerUrl)) return;
+    if (sample?.ps?.state === 'revoked') { revokeConnection(probedKey); return; }
     lastSample = sample;
     res = watchdog.observe(sample, { serverExpectsPlayback: expectValue(), hidden: !displayState.found });
     const changed = !lastWatch || lastWatch.state !== res.state || lastWatch.problem !== res.problem || lastWatch.playing !== res.playing || lastWatch.playerState !== res.playerState;
@@ -542,7 +614,8 @@ async function probeTick() {
       playing: !!(res && res.playing && !res.problem),
       idleOk: !!(res && !res.problem && (res.state === 'idle' || (['message', 'paused', 'no_video'].includes(res.state) && res.expects === false))),
       pairingOk: mode === 'pairing' && pageLoaded,
-      selfTestOk: selfTest.ok
+      selfTestOk: selfTest.ok,
+      intentionalStop: !!readConfig().localStopped
     };
     const v = updater.verifyTick(sig);
     if (v === 'rollback') {
@@ -583,7 +656,7 @@ async function loopTick() {
     if (online && mode === 'offline') showPlayer();
     reporter?.poke();
   }
-  if (mode === 'player' && Date.now() - serverExpect.lastRequestAt > NATIVE_REFRESH_MS) void refreshServerExpectation();
+  if (['player','stopped'].includes(mode) && Date.now() - serverExpect.lastRequestAt > NATIVE_REFRESH_MS) void refreshServerExpectation();
 
   // 2) 메모리 (장시간 실행 누적 대비)
   try {
@@ -632,6 +705,7 @@ async function updaterTick(force = false) {
   const res = await updater.tick({
     online: online && (serverOnline() || force || !reporter?.lastSentAt),
     forceCheck: force,
+    deferApply: !!readConfig().localStopped,
     emergency,
     applyWindow: inUpdateWindow(),
     roomIdle: !emergency && (mode === 'pairing' || !displayState.found || (mode === 'player' && (expectValue() === false || lastWatch?.state === 'idle'))),
@@ -683,7 +757,7 @@ function buildReport() {
     mode, started_at: new Date(STARTED_AT).toISOString(), uptime_sec: Math.round((Date.now() - STARTED_AT) / 1000),
     online, sw_controlled: s ? !!s.sw : null, page_online: s ? !!s.online : null,
     playback: {
-      state: mode === 'player' ? (w?.state || 'starting') : mode, playing: !!w?.playing, problem: w?.problem || null,
+      state: userHidden && (mode === 'player' || mode === 'offline') ? 'hidden' : mode === 'player' ? (w?.state || 'starting') : mode, playing: mode === 'player' && !userHidden && !!w?.playing, problem: mode === 'stopped' ? null : w?.problem || null,
       stalled_sec: w ? Math.round(w.stalledMs / 1000) : null, recovery_level: w?.level || 0,
       current: v ? { src, time: Math.round(v.ct), duration: v.dur ? Math.round(v.dur) : null, paused: v.paused, ended: v.ended, ready_state: v.rs, error: v.err || 0 } : null,
       message: s?.msg || null, server_expects: expectValue(), player_state: s?.ps?.state || null, emergency: isEmergency(s, serverExpect),
@@ -692,7 +766,7 @@ function buildReport() {
     self_test: selfTest.at ? { ok: selfTest.ok, at: new Date(selfTest.at).toISOString(), detail: selfTest.detail } : null,
     server_online: serverOnline(),
     recovery: { last: lastAction, last_at: lastActionAt, count_24h: recoveries.filter(r => Date.now() - r.at < 24 * 3600 * 1000).length },
-    display: { ...displayState, workstation },
+    display: { ...displayState, workstation, presentation_mode: presentation.normalize(cfg.presentationMode), user_hidden: userHidden, window_visible: !!mainWindow?.isVisible() },
     update: updater ? updater.publicState() : null,
     autostart: cfg.autoStart !== false, supervisor: supervisorState, gpu_disabled: !!cfg.disableGpu,
     memory_mb: memoryMb, daily_reload_hour: cfg.dailyReloadHour, last_daily_reload_at: lastDailyReloadAt, last_page_load_at: lastLoadAt ? new Date(lastLoadAt).toISOString() : null
@@ -721,6 +795,21 @@ async function handleCommand(type, { id } = {}) {
 function fromLocalPage(event) { try { return new URL(event.senderFrame.url).protocol === 'file:'; } catch (_) { return false; } }
 function guard(event) { if (!fromLocalPage(event)) throw new Error('forbidden'); }
 
+ipcMain.handle('output:control', (event, action) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !event.senderFrame || event.senderFrame.parent !== null || !['player','offline'].includes(mode) || !mainWindow.isVisible()) throw new Error('forbidden');
+  const actual = new URL(event.senderFrame.url);
+  if (mode === 'player') {
+    const expected = new URL(readConfig().playerUrl);
+    if (actual.protocol !== 'https:' || actual.origin !== expected.origin || actual.pathname !== expected.pathname) throw new Error('forbidden');
+  } else if (!fromLocalPage(event) || !actual.pathname.endsWith('/offline.html')) throw new Error('forbidden');
+  if (action === 'hide' || action === 'minimize') { if (!tray) throw new Error('tray_unavailable'); setOutputHidden(true); }
+  else if (action === 'stop') setLocalStopped(true);
+  else if (action === 'toggle') toggleWindowMode();
+  else if (action === 'settings') showSetup();
+  else throw new Error('invalid_action');
+  return { ok: true };
+});
+
 ipcMain.handle('setup:get', (event) => {
   guard(event);
   const cfg = readConfig();
@@ -728,7 +817,7 @@ ipcMain.handle('setup:get', (event) => {
   const target = currentTarget();
   return {
     playerUrl: cfg.playerUrl, baseUrl: cfg.baseUrl || urls.DEFAULT_BASE_URL, autoStart: cfg.autoStart, dailyReloadHour: cfg.dailyReloadHour,
-    displayIndex: target ? all.findIndex(d => d.id === target.id) : 0, updateHour: cfg.updateHour,
+    displayIndex: target ? all.findIndex(d => d.id === target.id) : -1, presentationMode: presentation.normalize(cfg.presentationMode), updateHour: cfg.updateHour,
     version: app.getVersion(), platform: process.platform, defaultBaseUrl: urls.DEFAULT_BASE_URL, hint: workstation ? '' : HINT_TEXT,
     displays: all.map((d, i) => ({ index: i, label: `${i + 1}번 화면 (${d.size.width}×${d.size.height})${d.id === primaryId ? ' · 주 모니터' : ''}` })),
     logPath: log.file, update: updater ? updater.publicState() : null
@@ -742,8 +831,12 @@ function saveCommonSettings(cfg, input) {
   const uh = input?.updateHour;
   if (uh !== undefined) cfg.updateHour = uh === null || uh === '' ? null : Math.max(0, Math.min(23, Math.trunc(Number(uh)) || 0));
   const all = screen.getAllDisplays();
-  cfg.display = displays.snapshot(all, screen.getPrimaryDisplay().id, input?.displayIndex);
-  cfg.displayIndex = cfg.display ? cfg.display.index : 0;
+  if (input?.presentationMode !== undefined) cfg.presentationMode = presentation.normalize(input.presentationMode);
+  const chosen = Number(input?.displayIndex);
+  if (input?.displayIndex !== undefined && Number.isInteger(chosen) && chosen >= 0 && chosen < all.length) {
+    cfg.display = displays.snapshot(all, screen.getPrimaryDisplay().id, chosen);
+    cfg.displayIndex = cfg.display ? cfg.display.index : 0;
+  }
 }
 function afterSettingsSaved(cfg) {
   supabaseConfigCache = null;
@@ -754,7 +847,9 @@ ipcMain.handle('setup:save', (event, input) => {
   guard(event);
   const cfg = readConfig();
   saveCommonSettings(cfg, input);
-  cfg.playerUrl = urls.normalizePlayerUrl(input?.playerUrl, cfg.baseUrl);
+  const nextUrl = urls.normalizePlayerUrl(input?.playerUrl, cfg.baseUrl);
+  if (urls.keyFromPlayerUrl(nextUrl) !== urls.keyFromPlayerUrl(cfg.playerUrl)) { cfg.localStopped = false; commandStore.clear(); }
+  cfg.playerUrl = nextUrl;
   delete cfg.pendingPairing;
   writeConfig(cfg);
   afterSettingsSaved(cfg);
@@ -824,6 +919,8 @@ ipcMain.handle('pair:poll', async (event, code) => {
     try {
       const cfg = readConfig();
       cfg.playerUrl = urls.normalizePlayerUrl(String(r.player_key), cfg.baseUrl);
+      cfg.localStopped = false;
+      if (urls.keyFromPlayerUrl(cfg.playerUrl) !== urls.keyFromPlayerUrl(readConfig().playerUrl)) commandStore.clear();
       cfg.pendingPairing = { id: crypto.randomBytes(16).toString('hex'), code: String(code), playerKey: String(r.player_key), playerUrl: cfg.playerUrl, baseUrl: cfg.baseUrl };
       writeConfig(cfg);
     } catch (e) {
@@ -880,6 +977,7 @@ app.on('second-instance', (_e, argv) => {
   if (args['watchdog-start'] || args.launchd) return; // 감시 장치가 띄운 중복 실행 — 조용히 무시
   if (mainWindow) {
     if (cfg.playerUrl && cfg.playerUrl !== before) showPlayer();
+    else if (userHidden && (mode === 'player' || mode === 'offline')) setOutputHidden(false);
     else if (mode === 'player') showHint(HINT_MS);
   }
 });
@@ -922,6 +1020,7 @@ app.whenReady().then(async () => {
   reporter = new StatusReporter({
     rpc, getKey: () => urls.keyFromPlayerUrl(readConfig().playerUrl), deviceId, buildReport, onCommand: handleCommand, log,
     commands: commandStore,
+    onRevoked: revokeConnection,
     onPolicy: (p) => {
       const cfg = readConfig();
       const next = { hold: !!p.hold, max_version: p.max_version || null };

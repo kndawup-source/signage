@@ -1,4 +1,4 @@
-# Clinic Signage Player 1.2.4 (Windows / macOS 설치형)
+# Clinic Signage Player 1.2.6 (Windows / macOS 설치형)
 
 웹 플레이어(`player.html?key=TV키`)를 전체화면으로 띄우는 설치형 앱. 병원 PC에 **한 번 설치한 뒤 방문 없이 장기간 무인 운영**하는 것이 목표다.
 설치·업데이트·복구·서명 키 운영 절차는 [OPERATIONS.md](OPERATIONS.md) 를 본다. 1.2.4 변경 내용·배포 제한은 저장소 루트 `PATCH_NOTES_desktop-1.2.4.md`. 설치 파일은 새로 빌드하고 실기기 시험 후 배포한다.
@@ -32,6 +32,11 @@
 3. "연결되었습니다" 후 송출 시작. 이 PC가 그 TV의 관리 기기가 된다
 
 ## 설정 / 종료
+- 기본값: **배경 송출** (전체 화면 크기의 일반 창, 항상 위 해제, 마우스 커서 표시). 다른 업무 창을 위에 띄울 수 있다. 실제 Windows 바탕화면에 영상을 삽입하는 방식은 아니다.
+- 트레이 → 송출 모드 → 배경 송출 / 전용 송출 / 일반 창. 선택은 재부팅 후에도 유지된다.
+- 트레이 → 송출 화면 숨기기 / 다시 표시. 숨기기는 프로그램을 종료하지 않으며, 현재 실행 세션에만 유지된다. 재부팅 또는 앱 재시작 후에는 송출 화면을 복원한다.
+- 우측 상단 48px 영역에 0.3초 동안 커서를 올리면 설정·최소화·창 전환·닫기 버튼이 나타난다. 벗어나면 0.5초 뒤 사라진다. 최소화·닫기는 화면만 숨기며 완전 종료는 트레이 → 종료. Esc/F11은 송출 창에 키보드 포커스가 있을 때 일반 창과 전체 화면을 전환한다.
+- 기존 TV 연결 및 모니터 설정을 유지한다. 웹/DB 변경 없음.
 - 단축키(모니터 1대): 설정 `Ctrl+Shift+F12` · 새로고침 `Ctrl+Shift+R` · 종료 `Ctrl+Shift+Q` (mac은 Cmd)
 - 모니터 2대 이상: **작업표시줄/메뉴 막대 아이콘 메뉴** 사용
 - 사용자가 종료하면 감시가 다시 켜지 않는다(다음 로그인 때 자동 실행). 비정상 종료만 자동 재실행
@@ -54,11 +59,11 @@
 ## 개발 · 테스트 · 빌드
 ```
 npm ci
-npm test                      # 단위 74개: 설정·로그·모니터·재생 감시·업데이트·매니페스트·명령·설치기·에이전트(전원 차단 행렬)
+npm test                      # 단위 89개: 설정·로그·모니터·재생 감시·업데이트·매니페스트·명령·설치기·에이전트(전원 차단 행렬)
 xvfb-run -a npm run test:e2e  # 실제 Electron 21개 시나리오 (ffmpeg 필요)
 npm run dist:win              # electron-builder dir + build/win-finish.js (NSIS 필요)
 npm run dist:mac              # macOS에서 dmg / 리눅스는 dist:mac-zip (서명 없음)
-npm run manifest -- --version 1.2.4 --sequence N --base-url https://... --win ... --mac-arm64 ... --mac-x64 ... --key 비밀키.pem
+npm run manifest -- --version 1.2.6 --sequence N --base-url https://... --win ... --mac-arm64 ... --mac-x64 ... --key 비밀키.pem
 ```
 - 업데이트 서명 공개키: `src/update-keys.json` (epoch 1). 비밀키는 저장소에 두지 않는다
 - DB 검증(테스트 전용 PostgreSQL): `PGHOST=... node ../scripts/test-desktop-player-upgrade-db.js`

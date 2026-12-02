@@ -1,5 +1,7 @@
--- Clinic Signage 운영 DB 점검 (v2.36.9 + 설치형 플레이어 1.2.4 기준, 읽기 전용) — 결과가 0행이면 운영 DB = 저장소 schema.sql
+-- Clinic Signage 운영 DB 점검 (v2.36.9 + 설치형 플레이어 1.2.7 기준, 읽기 전용) — 결과가 0행이면 운영 DB = 저장소 schema.sql
 with expected(kind,name,val) as (values
+('func','hospital_set_selected_pause(p_site uuid, p_rooms uuid[], p_paused boolean)','660e613dd46389e1f935b2e02d86010d/integer'),
+('exec','hospital_set_selected_pause(p_site uuid, p_rooms uuid[], p_paused boolean)','true/true'),
 ('col','video_r2_delete_jobs.source_url_hash','text/YES/'),
 ('index','video_delete_jobs_object_key_idx','9768a64eaf4033c9457de34fcd874888'),
 ('index','video_delete_jobs_url_hash_idx','985d796f69a9fccff715ba45c59390c8'),
@@ -587,7 +589,7 @@ with expected(kind,name,val) as (values
 ('exec','desktop_effective_policy(p_site uuid)','false/false'),
 ('exec','desktop_version_key(p text)','false/false'),
 ('func','admin_set_desktop_update_policy(p_scope text, p_hold boolean, p_max_version text, p_note text)','c0fbc1236bc042df118e821d722ad1ad/jsonb'),
-('func','app_db_version()','a8f05b4f0fd3f97513d41cbf2c6b5f5c/jsonb'),
+('func','app_db_version()','89f8caef37c1f80444257137dc67a397/jsonb'),
 ('func','desktop_effective_policy(p_site uuid)','fc28ca763647a7b8ed1344f91957d06a/jsonb'),
 ('func','desktop_player_report(p_key uuid, p_device_id text, p_report jsonb)','f1711526d2bb84e28e5a4953edf05ed3/jsonb'),
 ('func','desktop_version_key(p text)','3956b77e8d5810dd28855fdad2486aea/integer[]'),
@@ -621,7 +623,7 @@ with expected(kind,name,val) as (values
 ('func','hospital_display_slot_key(p_name text)','c5337e447d6a5b79aa250a44af56fa08/text'),
 ('func','hospital_get_room_overlays(p_site uuid)','e02088c3d6a4e0208b7d483703dc96a1/jsonb'),
 ('func','hospital_pair_display(p_room uuid, p_code text, p_replace boolean)','1469aa70685f5a3a1d7c40d9b5ab9752/jsonb'),
-('func','hospital_reception_state(p_site uuid)','4f201f0fd14918c39dbfce619e62ac93/jsonb'),
+('func','hospital_reception_state(p_site uuid)','d9680d07865d931e23561faf7d419054/jsonb'),
 ('func','hospital_reload_site_players(p_site uuid)','24fbe4f520e1e6f9653f4f3ffd5088d7/integer'),
 ('func','hospital_remove_room_manual_video(p_site uuid, p_room uuid, p_video uuid)','da41892b50d76382768c4dc59d6318a8/void'),
 ('func','hospital_rename_display(p_site uuid, p_room uuid, p_name text)','e6590cb0524ba3e7aa09c3162b4054e8/void'),
@@ -680,7 +682,7 @@ with expected(kind,name,val) as (values
 ('func','signage_live_status(p_room_ids uuid[], p_since timestamp with time zone)','e61c2dfdbb810d0e4d5249671279107f/jsonb'),
 ('func','signage_operating_window(p_day date)','0f7a9fa71f5c0de72d485be42d46aad2/TABLE(is_open boolean, start_time time without time zone, end_time time without time zone, planned_seconds integer)'),
 ('func','signage_pairing_cleanup()','47f510261bc719288119029ba564b8bf/void'),
-('func','signage_reset_pairing_status(p_room uuid)','8b3855340b00799ceaf58c9ea536d187/void'),
+('func','signage_reset_pairing_status(p_room uuid)','38c70ac8b074813a8377d631ac7797d8/void'),
 ('func','signage_room_operating_status(p_room uuid, p_at timestamp with time zone)','121d1d2ce6a5b627c12591ac6dd06514/jsonb'),
 ('func','signage_room_operating_window(p_room uuid, p_day date)','179483b8346f24483176783da0d30c90/TABLE(is_open boolean, start_time time without time zone, end_time time without time zone, planned_seconds integer)'),
 ('func','signage_throttle_count(p_key text, p_window interval)','b904fced022fafde91f7100627a20c7f/integer'),

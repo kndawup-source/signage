@@ -176,6 +176,12 @@ class Updater {
     if (sig.playing) { if (!v.playingSince) { v.playingSince = t; dirty = true; } }
     else if (v.playingSince) { v.playingSince = null; dirty = true; }
     const stableFor = t - Number(v.startedAt || t);
+    // A deliberate local stop is not a decoder failure. Preserve rollback until actual playback resumes.
+    if (sig.intentionalStop && v.selfTestOk === true && stableFor >= this.o.verifyHealthyMs) {
+      if (!s.localOnly) this.setState({ localOnly: true, verify: v, verifiedBy: 'intentional_stop_local_decode' }, 'local_only_pending');
+      else if (dirty) this.d.store.update(x => ({ ...x, verify: v }));
+      return 'local_only';
+    }
     let by = null;
     if (sig.playing && v.playingSince && t - v.playingSince >= this.o.verifyHealthyMs) by = 'playback';
     else if (sig.expects === false && sig.idleOk && v.selfTestOk === true && stableFor >= this.o.verifyHealthyMs) by = 'idle_screen_and_local_decode';
@@ -459,7 +465,7 @@ class Updater {
   async maybeApply(ctx) {
     const s = this.state();
     if (s.phase !== 'ready') return null;
-    if (ctx.emergency) { this.boundaryWaitStartedAt = 0; return null; }               // 긴급 영상 송출 중에는 설치하지 않는다
+    if (ctx.deferApply || ctx.emergency) { this.boundaryWaitStartedAt = 0; return null; }               // 긴급 영상 송출 중에는 설치하지 않는다
     if (s.nextApplyAt && this.now() < s.nextApplyAt && !this.forceApply) return null;
     const allowed = this.forceApply || ctx.roomIdle || ctx.applyWindow;
     if (!allowed) { this.boundaryWaitStartedAt = 0; return null; }

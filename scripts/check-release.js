@@ -82,6 +82,6 @@ for(const f of ['.gitignore','js/site-catalog.js','supabase/v2.36.0-site-catalog
  if(!sw.includes("'/vendor/supabase-js-2.118.0.umd.js'"))errors.push('player-sw.js must cache vendored Supabase JS for offline playback');
  if(/catch\(_\)\{\}\}\s*\n?\s*await self\.skipWaiting/.test(sw)&&/for\(const url of \[\.\.\.SHELL/.test(sw))errors.push('player-sw.js must not ignore shell download failures');
 }
-for(const f of ['supabase/v2.36.9-desktop-player-1.2.2.sql','supabase/v2.36.9-desktop-player-1.2.3.sql','supabase/v2.36.9-desktop-player-1.2.4.sql','desktop-player/src/update-keys.json','.github/workflows/desktop-player.yml']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
+for(const f of ['supabase/v2.36.9-desktop-player-1.2.2.sql','supabase/v2.36.9-desktop-player-1.2.3.sql','supabase/v2.36.9-desktop-player-1.2.4.sql','supabase/v2.36.9-desktop-player-1.2.7.sql','desktop-player/src/update-keys.json','.github/workflows/windows-installer.yml']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
 if(errors.length){console.error('Deployment consistency FAILED:\n'+errors.join('\n'));process.exit(1);}
 console.log(`Deployment consistency OK: ${version}`);

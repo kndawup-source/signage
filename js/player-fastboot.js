@@ -5,6 +5,8 @@
   if(!root||!key)return;
   const revokedKey=`clinic-signage:revoked:${key}`;
   try{if(localStorage.getItem(revokedKey)==='1')return;}catch(_){}
+  const pauseStorageKey=`clinic-signage:admin-pause:${key}`;
+  const preview=new URLSearchParams(location.search).get('preview')==='1';
   const savedKey=`clinic-signage:last-state:${key}`;
   const positionKey=`clinic-signage:play-position:${key}`;
   const escAttr=(v)=>String(v??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -49,7 +51,7 @@
     }
     return true;
   }
-  try{show(JSON.parse(localStorage.getItem(savedKey)||'null'));}catch(_){}
+  try{if(localStorage.getItem(pauseStorageKey)!=='1')show(JSON.parse(localStorage.getItem(savedKey)||'null'));}catch(_){}
   const cfg=window.CLINIC_SIGNAGE_CONFIG;
   if(!cfg?.supabaseUrl||!cfg?.supabaseAnonKey)return;
   fetch(`${String(cfg.supabaseUrl).replace(/\/+$/,'')}/rest/v1/rpc/player_get_state_lite`,{
@@ -63,8 +65,10 @@
       }
       return;
     }
-    if(!state)return;
+    if(!state||window.__CLINIC_SIGNAGE_PLAYER_ACTIVE__)return;
+    if(!preview)try{if(typeof state.room?.paused==='boolean')localStorage.setItem(pauseStorageKey,state.room.paused?'1':'0');}catch(_){}
     try{localStorage.setItem(savedKey,JSON.stringify(state));}catch(_){}
+    if(state.room?.paused){root.querySelectorAll('video').forEach(el=>{try{el.pause();}catch(_){}});return;}
     show(state);
   }).catch(()=>{});
 })();

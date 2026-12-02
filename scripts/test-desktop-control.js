@@ -1,0 +1,5 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const text=fs.readFileSync(path.join(__dirname,'../js/player.js'),'utf8');const block=text.slice(text.indexOf('  const pauseStorageKey='),text.indexOf('  let state = null;'));
+const store=new Map();function ctx(preview=false){const c={key:'test',PREVIEW:preview,localStorage:{getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)}};vm.createContext(c);vm.runInContext(block,c);return c;}
+const c=ctx();c.rememberRoomPause({room:{paused:true}});assert.equal(c.withRoomPause({room:{paused:false}}).room.paused,true);assert.equal(ctx().withRoomPause({room:{paused:false}}).room.paused,true);c.rememberRoomPause({room:{paused:false}});assert.equal(ctx().withRoomPause({room:{paused:true}}).room.paused,false);ctx(true).rememberRoomPause({room:{paused:true}});assert.equal(store.get('clinic-signage:admin-pause:test'),'0');console.log('PASS: confirmed pause persists and overrides stale offline data; preview does not write');

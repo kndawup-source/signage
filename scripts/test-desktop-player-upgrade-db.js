@@ -20,7 +20,8 @@ const schema = read('supabase/schema.sql');
 const m122 = read('supabase/v2.36.9-desktop-player-1.2.2.sql');
 const m123 = read('supabase/v2.36.9-desktop-player-1.2.3.sql');
 const m124 = read('supabase/v2.36.9-desktop-player-1.2.4.sql');
-const suffix = m122 + m123 + m124;
+const m127 = read('supabase/v2.36.9-desktop-player-1.2.7.sql');
+const suffix = m122 + m123 + m124 + m127;
 if (!schema.endsWith(suffix)) throw new Error('schema.sql 끝부분이 1.2.2+1.2.3+1.2.4 마이그레이션과 다릅니다');
 const base = schema.slice(0, schema.length - suffix.length);
 
@@ -71,7 +72,7 @@ async function dbCheck(c, label) {
   console.log(`PASS  ${label}: db-check.sql 0행`);
 }
 async function runTests(c, label) {
-  for (const f of ['scripts/test-desktop-player-db.sql', 'scripts/test-desktop-player-1.2.3-db.sql', 'scripts/test-desktop-player-1.2.4-db.sql']) {
+  for (const f of ['scripts/test-desktop-player-db.sql', 'scripts/test-desktop-player-1.2.3-db.sql', 'scripts/test-desktop-player-1.2.4-db.sql','scripts/test-desktop-player-1.2.7-db.sql']) {
     await c.query(read(f));
     console.log(`PASS  ${label}: ${path.basename(f)}`);
   }
@@ -100,9 +101,11 @@ function concurrency(db, label) {
     await c.query(m123);
     await c.query(m124);
     await c.query(m124);
+    await c.query(m127);
+    await c.query(m127);
     const after = (await c.query(SNAP)).rows[0].snap;
     if (before !== after) throw new Error(`기존 데이터 변경됨\nbefore ${before}\nafter  ${after}`);
-    console.log(`PASS  업그레이드 2.36.9 → 1.2.2 → 1.2.3 → 1.2.4(2회): 기존 데이터 보존 (${TABLES.join(', ')})`);
+    console.log(`PASS  업그레이드 2.36.9 → 1.2.2 → 1.2.3 → 1.2.4 → 1.2.7(2회): 기존 데이터 보존 (${TABLES.join(', ')})`);
     await dbCheck(c, '업그레이드');
     await runTests(c, '업그레이드');
     concurrency('csp_upgrade_test', '업그레이드');
