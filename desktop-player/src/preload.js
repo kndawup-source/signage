@@ -10,6 +10,8 @@ if (location.protocol === 'file:') {
     cancel: () => ipcRenderer.invoke('setup:cancel'),
     quit: () => ipcRenderer.invoke('setup:quit'),
     openSetup: () => ipcRenderer.invoke('setup:open'),
+    checkUpdate: () => ipcRenderer.invoke('setup:update-check'),
+    selftestResult: (r) => ipcRenderer.invoke('selftest:result', r),
     retry: () => ipcRenderer.invoke('offline:retry'),
     pairInfo: () => ipcRenderer.invoke('pair:info'),
     pairRequest: () => ipcRenderer.invoke('pair:request'),

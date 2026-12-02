@@ -43,3 +43,5 @@ kbd{background:#0e1626;border:1px solid #2e4170;border-radius:4px;padding:1px 5p
 .pair-cta .hint{margin:4px 0 0}
 .pair-cta button{white-space:nowrap}
 .pair-code.dim{color:#2a3a58}
+.update-box{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 4px;padding:12px 14px;border:1px solid rgba(255,255,255,.14);border-radius:10px}
+.update-box p{margin:4px 0 0}
