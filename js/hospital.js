@@ -844,7 +844,7 @@
   let layoutDraft=null,layoutDraftSaving=false;
   function isInteracting(){
     if(busy||layoutPanelOpen||layoutDraft||layoutDraftSaving||floorBulkBusy||qs('#floorTvSearch')?.value||qs('#floorTvFilter')?.value||qs('[data-floor-tv-select]:checked'))return true;
-    if(catalogDirty||catalogSaving||deletingHospitalVideo||videoUsageBusy||tab==='videos'&&(mediaDirty||mediaSaving))return true;
+    if(catalogDirty||catalogSaving||deletingHospitalVideo||videoUsageBusy||tab==='videos'&&(mediaDirty||mediaSaving||mediaUploadBusy||qs('#mediaWorkUploadFile')?.files?.length))return true;
     const a=document.activeElement,root=qs('#hospitalRoot');
     if(root?.querySelector('.floor-inline-video-panel'))return true;
     return !!(a&&root&&root.contains(a)&&['INPUT','SELECT','TEXTAREA'].includes(a.tagName));
@@ -1667,17 +1667,17 @@
     const bulkShared=isSuperadmin?own.filter(p=>p.site_id==null):[];
     const bulkRows=(items)=>items.map(p=>`<label class="media-bulk-playlist-row"><input type="checkbox" data-bulk-playlist-id="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><small>${p.site_id==null?'공용 · 전체 병원 영향':'병원 전용'} · TV 연결 ${mediaPlaylistSharingCount(p.id)}대</small></span></label>`).join('');
     const bulkManager=`<details class="media-bulk-playlists" id="mediaBulkPlaylists"><summary>재생목록 여러 개 삭제</summary><p>목록 삭제 시 TV·층 연결만 해제됩니다. 영상 원본은 유지됩니다.</p><div class="media-bulk-playlist-controls"><label><input type="checkbox" id="mediaBulkSelectOwn"> 병원 전용 전체 선택</label><span id="mediaBulkSelectedCount">선택 0개</span></div><div class="media-bulk-playlist-list">${bulkRows(bulkOwn)||'<p class="muted">병원 전용 재생목록이 없습니다.</p>'}</div>${isSuperadmin?`<details class="media-bulk-global"><summary>공용 재생목록 (슈퍼어드민 전용 · 별도 선택)</summary><p>공용 목록은 모든 병원에 영향을 줄 수 있습니다. 삭제는 슈퍼어드민만 가능합니다.</p><div class="media-bulk-playlist-list">${bulkRows(bulkShared)}</div></details>`:''}<div class="media-bulk-playlist-actions"><button type="button" class="btn danger-outline" id="mediaBulkDeletePlaylists" disabled>선택한 재생목록 삭제</button><span id="mediaBulkPlaylistResult" role="status"></span></div></details>`;
-    return `<section class="media-workspace"><div class="media-work-toolbar"><h2>재생목록</h2><div class="media-work-controls"><label class="media-playlist-select-label"><select id="staffPlaylistSelect" aria-label="재생목록 선택"><option value="">새 재생목록</option>${own.map(p=>`<option value="${esc(p.id)}" ${String(p.id)===mediaPlaylistId?'selected':''}>${esc(p.name)}${p.site_id==null?' · 공용':''}</option>`).join('')}</select></label><button type="button" class="btn primary" data-new-playlist>+ 새 목록</button><button type="button" class="btn" id="mediaOpenUpload">영상 업로드</button></div></div><details id="mediaUploadQuickDetails" class="media-upload-collapse"><summary>빠른 업로드</summary><button type="button" id="mediaQuickUpload" class="media-quick-upload"><span>⇧ &nbsp; MP4를 여기에 끌어놓거나 눌러서 업로드</span><small>여러 파일 선택 가능 · 원본 1080p 유지 · 업로드 완료 후 목록에 표시</small></button></details>
-    <div class="media-work-columns"><section class="media-work-panel"><div class="media-work-section-head"><div><h3>영상 보관함</h3><small>전체 ${videos.length}개</small></div></div><label class="media-work-search"><span>⌕</span><input id="mediaWorkSearch" type="search" placeholder="영상 검색" value="${esc(mediaFilter)}" autocomplete="off" aria-label="영상 검색"></label><div class="video-usage-toolbar"><button class="btn small" type="button" id="videoUsageRefresh">사용 현황 조회</button><select id="videoUsageFilter" aria-label="영상 사용 필터" ${videoUsageCounts?'':'disabled'}><option value="all" ${videoUsageFilter==='all'?'selected':''}>전체 영상</option><option value="unused" ${videoUsageFilter==='unused'?'selected':''}>미사용 영상</option></select><button class="btn small" type="button" id="videoDeleteSelected" ${selectedVideoDeletes.size?'':'disabled'}>선택 ${selectedVideoDeletes.size}개 삭제</button></div><div id="mediaWorkLibrary" class="media-work-scroll">${filtered.map(v=>mediaVideoRow(v,queueSet.has(String(v.id)))).join('')||'<p class="muted">검색 결과가 없습니다.</p>'}</div><p class="media-work-help">원본 삭제와 목록에서 제거(×)는 다릅니다.</p></section>
-    <section class="media-work-panel media-work-editor"><div class="media-work-section-head media-work-editor-head"><div><h3>재생 순서</h3></div><div class="media-work-editor-actions"><span class="media-work-count" id="mediaWorkCount">${mediaDraft.length}개</span><button type="button" class="btn primary media-work-save-top" id="mediaSaveTop" ${globalSelected&&!isSuperadmin?'disabled':''}>변경 저장</button></div></div><label class="field media-work-name-field"><span>재생목록 이름</span><input id="staffPlaylistName" maxlength="60" value="${esc(playlist?.name||'')}" ${globalSelected&&!isSuperadmin?'readonly':''} placeholder="예: 9층 대기실" autocomplete="off"></label>${globalSelected?`<p class="media-shared-warning">${isSuperadmin?'슈퍼어드민: 공용 재생목록을 수정하면 사용하는 모든 병원에 영향을 줍니다.':'공용 재생목록입니다. 원본은 수정할 수 없습니다.'} <button type="button" class="btn small" id="mediaCopyGlobal">이 병원에 복사해서 수정</button></p>`:''}${sharedNotice}<div id="mediaWorkQueue" class="media-work-scroll media-work-queue" aria-label="재생 순서">${mediaDraft.map(mediaQueueRow).join('')||'<div class="media-work-dropempty">영상 보관함에서 추가하세요.</div>'}</div><div class="media-work-foot"><span id="mediaWorkSaveStatus" role="status" aria-live="polite">${mediaDirty?'저장되지 않은 변경 사항 · 변경 저장 필요':'현재 재생목록 · 저장 상태'}</span><div><button id="staffDeletePlaylist" class="btn danger-outline" type="button" ${playlist&&(!globalSelected||isSuperadmin)?'':'disabled'}>삭제</button><button id="staffSavePlaylist" class="btn primary" type="button" ${globalSelected&&!isSuperadmin?'disabled':''}>${mediaDirty?'변경 저장':'저장'}</button></div></div></section></div>
+    return `<section class="media-workspace"><div class="media-work-toolbar"><h2>재생목록</h2><div class="media-work-controls"><label class="media-playlist-select-label"><select id="staffPlaylistSelect" aria-label="재생목록 선택"><option value="">새 재생목록</option>${own.map(p=>`<option value="${esc(p.id)}" ${String(p.id)===mediaPlaylistId?'selected':''}>${esc(p.name)}${p.site_id==null?' · 공용':''}</option>`).join('')}</select></label><button type="button" class="btn primary" data-new-playlist>+ 새 목록</button><button type="button" class="btn" id="mediaOpenUpload">콘텐츠 업로드</button></div></div><details id="mediaUploadQuickDetails" class="media-upload-collapse"><summary>빠른 업로드</summary><button type="button" id="mediaQuickUpload" class="media-quick-upload"><span>⇧ &nbsp; MP4 · JPG · PNG · WebP 파일 선택 또는 끌어놓기</span><small>여러 파일 선택 가능 · 영상은 원본 유지, 이미지는 무음 영상으로 변환</small></button></details>
+    <div class="media-work-columns"><section class="media-work-panel"><div class="media-work-section-head"><div><h3>콘텐츠 보관함</h3><small>전체 ${videos.length}개</small></div></div><label class="media-work-search"><span>⌕</span><input id="mediaWorkSearch" type="search" placeholder="콘텐츠 검색" value="${esc(mediaFilter)}" autocomplete="off" aria-label="콘텐츠 검색"></label><div class="video-usage-toolbar"><button class="btn small" type="button" id="videoUsageRefresh">사용 현황 조회</button><select id="videoUsageFilter" aria-label="콘텐츠 사용 필터" ${videoUsageCounts?'':'disabled'}><option value="all" ${videoUsageFilter==='all'?'selected':''}>전체 콘텐츠</option><option value="unused" ${videoUsageFilter==='unused'?'selected':''}>미사용 콘텐츠</option></select><button class="btn small" type="button" id="videoDeleteSelected" ${selectedVideoDeletes.size?'':'disabled'}>선택 ${selectedVideoDeletes.size}개 삭제</button></div><div id="mediaWorkLibrary" class="media-work-scroll">${filtered.map(v=>mediaVideoRow(v,queueSet.has(String(v.id)))).join('')||'<p class="muted">검색 결과가 없습니다.</p>'}</div><p class="media-work-help">원본 삭제와 목록에서 제거(×)는 다릅니다.</p></section>
+    <section class="media-work-panel media-work-editor"><div class="media-work-section-head media-work-editor-head"><div><h3>재생 순서</h3></div><div class="media-work-editor-actions"><span class="media-work-count" id="mediaWorkCount">${mediaDraft.length}개</span><button type="button" class="btn primary media-work-save-top" id="mediaSaveTop" ${globalSelected&&!isSuperadmin?'disabled':''}>변경 저장</button></div></div><label class="field media-work-name-field"><span>재생목록 이름</span><input id="staffPlaylistName" maxlength="60" value="${esc(playlist?.name||'')}" ${globalSelected&&!isSuperadmin?'readonly':''} placeholder="예: 9층 대기실" autocomplete="off"></label>${globalSelected?`<p class="media-shared-warning">${isSuperadmin?'슈퍼어드민: 공용 재생목록을 수정하면 사용하는 모든 병원에 영향을 줍니다.':'공용 재생목록입니다. 원본은 수정할 수 없습니다.'} <button type="button" class="btn small" id="mediaCopyGlobal">이 병원에 복사해서 수정</button></p>`:''}${sharedNotice}<div id="mediaWorkQueue" class="media-work-scroll media-work-queue" aria-label="재생 순서">${mediaDraft.map(mediaQueueRow).join('')||'<div class="media-work-dropempty">콘텐츠 보관함에서 추가하세요.</div>'}</div><div class="media-work-foot"><span id="mediaWorkSaveStatus" role="status" aria-live="polite">${mediaDirty?'저장되지 않은 변경 사항 · 변경 저장 필요':'현재 재생목록 · 저장 상태'}</span><div><button id="staffDeletePlaylist" class="btn danger-outline" type="button" ${playlist&&(!globalSelected||isSuperadmin)?'':'disabled'}>삭제</button><button id="staffSavePlaylist" class="btn primary" type="button" ${globalSelected&&!isSuperadmin?'disabled':''}>${mediaDirty?'변경 저장':'저장'}</button></div></div></section></div>
     <section class="media-work-apply"><div class="media-work-section-head"><div><h3>TV에 적용</h3><small>기존 목록을 수정한 경우 다시 적용할 필요가 없습니다.</small></div><button class="btn primary" type="button" id="mediaWorkApplyTv" disabled>선택한 TV에 적용</button></div>${targetSelector}<div class="media-work-apply-current"><button type="button" class="btn" id="mediaApplyCurrent" ${target&&mediaPlaylistId&&!mediaDirty?"":"disabled"}>이 TV에 적용</button></div>
     <details class="media-bulk-apply"><summary>여러 TV에 적용</summary><div class="media-work-tv-toolbar"><label class="media-work-floor-label">층 선택<select id="mediaWorkFloor"><option value="">층을 선택하세요</option>${floorOptions.map(g=>`<option value="${esc(g.id)}">${Number(g.floor_number)}층 · TV ${g.rooms.length}대</option>`).join('')}</select></label><label class="media-work-tv-search-label">TV 검색<input id="mediaWorkTvSearch" type="search" placeholder="TV 이름 검색" autocomplete="off" disabled></label><span id="mediaWorkTvSelection" class="media-work-selected">선택한 TV 0대</span></div>
     <div class="media-work-tv-list" id="mediaWorkTvList" aria-label="TV 선택">${rooms.map(r=>`<label class="media-work-tv media-work-tv-compact" data-media-tv-row data-media-floor="${esc(floorOptions.find(g=>g.rooms.some(x=>String(x.id)===String(r.id)))?.id||'')}" data-media-search="${esc(String(r.name||'').toLowerCase())}" hidden><input type="checkbox" data-media-tv="${esc(r.id)}"><span><strong>${esc(r.name)}</strong><small>${esc(playlistById(r.default_playlist_id)?.name||'기본 편성')}</small></span></label>`).join('')||'<span class="muted">등록된 TV가 없습니다.</span>'}</div><p class="media-work-tv-empty" id="mediaWorkTvEmpty">층을 선택하세요.</p><p class="media-work-help">선택한 TV에만 적용됩니다.</p></details></section>
-    <section class="media-work-manage"><details id="mediaWorkManageDetails"><summary>영상 관리</summary><button type="button" class="btn small" id="mediaR2CleanupRetry">R2 정리 재시도</button><p>${isSuperadmin?'병원 영상과 공용 영상의 제목·파일을 관리할 수 있습니다. 공용 영상 변경은 모든 병원에 적용됩니다.':'이 병원 영상의 제목 변경, MP4 업로드 및 파일 교체를 할 수 있습니다.'} 원본 영상 ID와 재생목록 연결은 유지됩니다.</p><div class="media-work-edit"><select id="mediaWorkEditVideo"><option value="">영상 선택</option>${videos.filter(mediaCanEditVideo).map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.site_id==null?' · 공용':''}</option>`).join('')}</select><input id="mediaWorkEditName" placeholder="새 영상 이름" maxlength="100"><button type="button" class="btn" id="mediaWorkRename">이름 변경</button><button type="button" class="btn" id="mediaSelectedThumb">선택 영상 썸네일 재생성</button><button type="button" class="btn small" id="mediaGenerateMissingThumbs" ${videos.some(v=>mediaCanEditVideo(v)&&v.url&&!v.thumbnail_data_url)?'':'disabled'}>누락 썸네일 생성</button></div><div class="media-work-edit" id="mediaWorkUploadDrop"><input type="file" id="mediaWorkUploadFile" accept="video/mp4,.mp4" multiple><button class="btn" type="button" id="mediaWorkUpload">새 영상 업로드</button><button class="btn" type="button" id="mediaWorkReplace">선택 영상 파일 교체</button><progress id="mediaWorkUploadProgress" max="100" value="0" hidden></progress></div></details></section>${bulkManager}</section>`;
+    <section class="media-work-manage"><details id="mediaWorkManageDetails"><summary>콘텐츠 관리</summary><button type="button" class="btn small" id="mediaR2CleanupRetry">R2 정리 재시도</button><p>${isSuperadmin?'병원 콘텐츠와 공용 콘텐츠의 제목·파일을 관리할 수 있습니다. 공용 콘텐츠 변경은 모든 병원에 적용됩니다.':'이 병원의 콘텐츠 제목 변경, 영상·이미지 업로드 및 파일 교체를 할 수 있습니다.'} 콘텐츠 ID와 재생목록 연결은 유지됩니다.</p><div class="media-work-edit"><select id="mediaWorkEditVideo"><option value="">콘텐츠 선택</option>${videos.filter(mediaCanEditVideo).map(v=>`<option value="${esc(v.id)}">${esc(v.title)}${v.site_id==null?' · 공용':''}</option>`).join('')}</select><input id="mediaWorkEditName" placeholder="새 콘텐츠 이름" maxlength="100"><button type="button" class="btn" id="mediaWorkRename">이름 변경</button><button type="button" class="btn" id="mediaSelectedThumb">선택 콘텐츠 썸네일 재생성</button><button type="button" class="btn small" id="mediaGenerateMissingThumbs" ${videos.some(v=>mediaCanEditVideo(v)&&v.url&&!v.thumbnail_data_url)?'':'disabled'}>누락 썸네일 생성</button></div><div class="media-work-edit" id="mediaWorkUploadDrop"><input type="file" id="mediaWorkUploadFile" accept="video/mp4,.mp4,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple><button class="btn" type="button" id="mediaWorkUpload">새 콘텐츠 업로드</button><button class="btn" type="button" id="mediaWorkReplace">선택 콘텐츠 파일 교체</button><progress id="mediaWorkUploadProgress" max="100" value="0" hidden></progress></div><div id="mediaImageOptions" class="media-image-options" hidden></div><p id="mediaUploadStatus" role="status" aria-live="polite" hidden></p></details></section>${bulkManager}</section>`;
   }
   function refreshMediaWorkspace(){
     const panel=qs('#mediaWorkQueue'),library=qs('#mediaWorkLibrary'),counter=qs('#mediaWorkCount');
-    if(panel)panel.innerHTML=mediaDraft.map(mediaQueueRow).join('')||'<div class="media-work-dropempty">영상 보관함에서 추가하세요.</div>';
+    if(panel)panel.innerHTML=mediaDraft.map(mediaQueueRow).join('')||'<div class="media-work-dropempty">콘텐츠 보관함에서 추가하세요.</div>';
     if(library){const queued=new Set(mediaDraft);library.innerHTML=mediaFilteredVideos().map(v=>mediaVideoRow(v,queued.has(String(v.id)))).join('')||'<p class="muted">검색 결과가 없습니다.</p>';}
     if(counter)counter.textContent=`${mediaDraft.length}개`;
     const status=qs('#mediaWorkSaveStatus');if(status){status.textContent=mediaSaving?'저장 중…':mediaDirty?'● 저장하지 않은 변경 사항':'✓ 저장 완료 · TV 송출 적용은 별도 확인';status.classList.toggle('is-unsaved',!!mediaDirty);}
@@ -1867,39 +1867,67 @@
     await load();
   }
   async function mediaRename(){const id=qs('#mediaWorkEditVideo')?.value,name=(qs('#mediaWorkEditName')?.value||'').trim();if(!id||!name)return toast('영상과 새 이름을 입력하세요.','error');const video=state.videos.find(v=>String(v.id)===id);if(!mediaCanEditVideo(video))return toast('이 영상을 수정할 권한이 없습니다.','error');if(video.site_id==null&&!confirm('공용 영상 제목 변경은 모든 병원에 반영됩니다. 계속할까요?'))return;const {error}=await mediaVideoUpdateQuery(db.from('videos').update({title:name}).eq('id',id),video);if(error)return toast(error.message,'error');toast('영상 이름을 변경했습니다.');await load();}
+  let mediaUploadBusy=false;
+  function showImageImportOptions(){
+    const host=qs('#mediaImageOptions'),files=Array.from(qs('#mediaWorkUploadFile')?.files||[]);
+    if(!host)return;
+    const items=files.map((file,i)=>({file,i})).filter(x=>window.SignageImageContent?.isImage(x.file));
+    host.hidden=!items.length;
+    host.innerHTML=items.length?`<b>이미지 표시 설정</b><p class="muted">이미지는 기존 TV와 호환되는 1080p 무음 영상으로 변환됩니다. 시간 변경이 필요하면 파일을 다시 변환해 교체하세요.</p>${items.map(({file,i})=>`<div class="media-image-option"><strong title="${esc(file.name)}">${esc(file.name)}</strong><label>표시 시간 <input data-image-seconds="${i}" type="number" min="3" max="120" step="1" value="10" aria-label="${esc(file.name)} 표시 시간"> 초</label><label>화면 비율 <select data-image-fit="${i}"><option value="contain">전체 이미지 표시</option><option value="cover">화면 채우기</option></select></label></div>`).join('')}`:'';
+  }
   async function mediaUpload(replace=false){
-    const input=qs('#mediaWorkUploadFile'),files=Array.from(input?.files||[]);
-    if(!files.length)return toast('MP4 파일을 선택하세요.','error');
+    if(mediaUploadBusy)return;
+    const input=qs('#mediaWorkUploadFile'),files=Array.from(input?.files||[]),helper=window.SignageImageContent;
+    if(!files.length)return toast('MP4·JPG·PNG·WebP 파일을 선택하세요.','error');
     if(replace&&files.length!==1)return toast('파일 교체는 한 번에 하나만 가능합니다.','error');
     const maxSize=auth.role==='admin'?2*1024*1024*1024:350*1024*1024;
-    const invalid=files.find(file=>!file.name.toLowerCase().endsWith('.mp4')||file.size>maxSize);
-    if(invalid)return toast(`${invalid.name}: ${auth.role==='admin'?'2GB':'350MB'} 이하 MP4 파일만 업로드할 수 있습니다.`,'error');
+    if(!helper&&files.some(f=>!/\.mp4$/i.test(f.name)))return toast('이미지 처리 모듈을 불러오지 못했습니다. 페이지를 새로고침하세요.','error');
+    const invalid=files.find(file=>!(helper?helper.isSupported(file):/\.mp4$/i.test(file.name))||!file.size||file.size>(helper?.isImage(file)?20*1024*1024:maxSize));
+    if(invalid)return toast(`${invalid.name}: MP4 ${auth.role==='admin'?'2GB':'350MB'} 이하, JPG·PNG·WebP 20MB 이하만 지원합니다.`,'error');
     const target=replace?state.videos.find(v=>String(v.id)===qs('#mediaWorkEditVideo')?.value):null;
-    if(replace&&!mediaCanEditVideo(target))return toast('이 영상을 교체할 권한이 없습니다.','error');
-    if(replace&&!confirm(`'${target.title}'의 파일을 교체할까요? ${target.site_id==null?'공용 영상이므로 모든 병원에 영향을 줍니다. ':''}기존 재생목록은 그대로 유지됩니다.`))return;
-    const buttons=[qs('#mediaWorkUpload'),qs('#mediaWorkReplace'),qs('#mediaOpenUpload'),qs('#mediaQuickUpload')];
-    const progress=qs('#mediaWorkUploadProgress');buttons.forEach(b=>{if(b)b.disabled=true;});
-    if(progress){progress.hidden=false;progress.value=0;}
+    if(replace&&!mediaCanEditVideo(target))return toast('이 콘텐츠를 교체할 권한이 없습니다.','error');
+    const options=files.map((file,i)=>helper?.isImage(file)?{seconds:Number(qs(`[data-image-seconds="${i}"]`)?.value||10),fit:qs(`[data-image-fit="${i}"]`)?.value||'contain'}:null);
+    try{options.filter(Boolean).forEach(o=>helper.validateOptions(o.seconds,o.fit));}catch(e){return toast(e.message,'error');}
+    if(replace&&!confirm(`'${target.title}'의 파일을 교체할까요? ${target.site_id==null?'공용 콘텐츠이므로 모든 병원에 영향을 줍니다. ':''}기존 재생목록은 그대로 유지됩니다.`))return;
+    const buttons=[qs('#mediaWorkUpload'),qs('#mediaWorkReplace'),qs('#mediaOpenUpload'),qs('#mediaQuickUpload'),input,...qsa('#mediaImageOptions input,#mediaImageOptions select')];
+    const progress=qs('#mediaWorkUploadProgress'),status=qs('#mediaUploadStatus');
+    const uploadSite=targetSiteId;
+    mediaUploadBusy=true;buttons.forEach(b=>{if(b)b.disabled=true;});
+    if(progress){progress.hidden=false;progress.value=0;}if(status)status.hidden=false;
     let success=0,failed=[];
     try{
       for(let i=0;i<files.length;i++){
-        const file=files[i];
+        const original=files[i];
         try{
-          const signed=await apiJson('/api/r2-presign',{method:'POST',body:JSON.stringify({filename:file.name,contentType:'video/mp4',size:file.size,siteId:targetSiteId})});
+          if(String(targetSiteId)!==String(uploadSite))throw new Error('병원이 변경되었습니다. 현재 병원에서 다시 업로드하세요.');
+          let file=original,converted=null;
+          if(options[i]){
+            if(status)status.textContent=`${i+1}/${files.length} 이미지 변환 중: ${original.name}`;
+            converted=await helper.convert(original,{...options[i],onProgress:v=>{if(progress)progress.value=(i+v*.6)/files.length*100;}});
+            file=converted.file;
+            if(file.size>maxSize)throw new Error('변환된 영상이 업로드 크기 제한을 초과합니다.');
+          }
+          if(String(targetSiteId)!==String(uploadSite))throw new Error('병원이 변경되었습니다. 다시 업로드하세요.');
+          if(status)status.textContent=`${i+1}/${files.length} 업로드 중: ${original.name}`;
+          const signed=await apiJson('/api/r2-presign',{method:'POST',body:JSON.stringify({filename:file.name,contentType:'video/mp4',size:file.size,siteId:uploadSite})});
           if(!/^https:\/\//i.test(String(signed.publicUrl||'')))throw new Error('R2 공개 영상 주소가 설정되지 않았습니다.');
-          await uploadByXhr(signed.uploadUrl,file,'video/mp4',v=>{if(progress)progress.value=(i+v/100)/files.length*100;});
-          const title=file.name.replace(/\.mp4$/i,'').trim(),url=signed.publicUrl||signed.url;
+          await uploadByXhr(signed.uploadUrl,file,'video/mp4',v=>{if(progress)progress.value=(i+(converted?0.6+v/100*.4:v/100))/files.length*100;});
+          const title=original.name.replace(/\.(?:mp4|jpe?g|png|webp)$/i,'').trim()||'새 콘텐츠',url=signed.publicUrl||signed.url;
           if(!url)throw new Error('R2 공개 주소가 없습니다.');
           const next={source:'r2',storage_path:signed.key,url,size_bytes:file.size,file_modified_at:new Date().toISOString(),active:true,available:true};
-          const result=replace?await mediaVideoUpdateQuery(db.from('videos').update(next).eq('id',target.id),target):await db.from('videos').insert({...next,title,site_id:targetSiteId});
+          if(converted){next.duration_sec=converted.duration;next.thumbnail_data_url=converted.thumbnail;}
+          else if(replace){next.duration_sec=null;next.thumbnail_data_url=null;}
+          const update=()=>{const q=db.from('videos').update(next).eq('id',target.id);return target.site_id==null?q.is('site_id',null):q.eq('site_id',uploadSite);};
+          const result=replace?await update():await db.from('videos').insert({...next,title,site_id:uploadSite});
           if(result.error)throw result.error;
           success++;
-        }catch(e){failed.push(`${file.name}: ${e.message||'전송 실패'}`);}
+        }catch(e){failed.push(`${original.name}: ${e.message||'전송 실패'}`);}
       }
       if(failed.length)toast(`${success}개 완료, ${failed.length}개 실패 · ${failed[0]}`,'error');
-      else toast(replace?'기존 영상 파일을 교체했습니다.':`${success}개 영상 업로드 완료`);
+      else toast(replace?'기존 콘텐츠 파일을 교체했습니다.':`${success}개 콘텐츠 업로드 완료`);
+      if(status)status.textContent=failed.length?`${success}개 완료 · ${failed.join(' / ')}`:`${success}개 등록 완료`;
       if(success)await load();
-    }finally{buttons.forEach(b=>{if(b)b.disabled=false;});if(progress)progress.value=success===files.length?100:0;}
+    }finally{mediaUploadBusy=false;buttons.forEach(b=>{if(b)b.disabled=false;});if(progress)progress.value=success===files.length?100:0;}
   }
   async function mediaApplyCurrent(){
     const room=mediaTargetInfo();if(!room||!mediaPlaylistId||mediaDirty||mediaSaving)return toast('TV와 저장된 재생목록을 선택하세요.','error');
@@ -1961,9 +1989,9 @@
     if(uploadDrop){
       uploadDrop.addEventListener('dragover',e=>{e.preventDefault();uploadDrop.classList.add('is-dragging');});
       uploadDrop.addEventListener('dragleave',()=>uploadDrop.classList.remove('is-dragging'));
-      uploadDrop.addEventListener('drop',e=>{e.preventDefault();uploadDrop.classList.remove('is-dragging');const files=Array.from(e.dataTransfer?.files||[]),input=qs('#mediaWorkUploadFile');if(!files.length||!input)return;if(files.some(f=>!f.name.toLowerCase().endsWith('.mp4')))return toast('MP4 파일만 업로드할 수 있습니다.','error');const transfer=new DataTransfer();files.forEach(f=>transfer.items.add(f));input.files=transfer.files;qs('#mediaWorkManageDetails')?.setAttribute('open','');toast(`${files.length}개 선택 · 새 영상 업로드를 누르면 전송합니다.`);});
+      uploadDrop.addEventListener('drop',e=>{e.preventDefault();uploadDrop.classList.remove('is-dragging');const files=Array.from(e.dataTransfer?.files||[]),input=qs('#mediaWorkUploadFile');if(!files.length||!input)return;if(mediaUploadBusy)return;if(files.some(f=>!(window.SignageImageContent?window.SignageImageContent.isSupported(f):/\.mp4$/i.test(f.name))))return toast('MP4·JPG·PNG·WebP만 업로드할 수 있습니다.','error');const transfer=new DataTransfer();files.forEach(f=>transfer.items.add(f));input.files=transfer.files;showImageImportOptions();qs('#mediaWorkManageDetails')?.setAttribute('open','');toast(`${files.length}개 선택 · 새 콘텐츠 업로드를 누르면 전송합니다.`);});
     }
-    qs('#mediaWorkUploadFile')?.addEventListener('change',e=>{if(e.target.files?.length){qs('#mediaWorkManageDetails')?.setAttribute('open','');toast(`${e.target.files.length}개 선택 · 새 영상 업로드를 누르면 전송합니다.`);}});
+    qs('#mediaWorkUploadFile')?.addEventListener('change',e=>{showImageImportOptions();if(e.target.files?.length){qs('#mediaWorkManageDetails')?.setAttribute('open','');toast(`${e.target.files.length}개 선택 · 새 콘텐츠 업로드를 누르면 전송합니다.`);}});
     qs('#mediaWorkUpload')?.addEventListener('click',()=>mediaUpload(false));
     qs('#mediaWorkReplace')?.addEventListener('click',()=>mediaUpload(true));
     bindMediaDragAndButtons();
@@ -2221,7 +2249,7 @@
     tab='videos';
     const head=tab==='videos'?'':tab==='output'
       ? `<div class="hospital-output-hero"><div class="hospital-output-copy"><span class="eyebrow">${esc(state.site?.name||'병원')}</span><h1>TV 상태</h1><p>우리 병원의 TV가 잘 나오고 있는지 확인하세요.</p></div><div class="hospital-output-side hospital-output-side-simple"><span class="hospital-display-total">전체 TV <b>${state.rooms.length}</b>대</span><button id="staffStatusRefresh" class="btn hospital-refresh-btn">새로고침</button></div></div>`
-      : `<div class="reception-head reception-head-board hospital-simple-head"><div><span class="eyebrow">${esc(state.site?.name||'병원')}</span><h1>${tab==='videos'?'영상관리':'병원 설정'}</h1><p>${tab==='videos'?'병원에서 보여줄 영상을 추가하고 재생 순서를 바꿀 수 있습니다.':'운영시간과 병원 정보, 도면과 TV 위치를 변경할 수 있습니다.'}</p></div></div>`;
+      : `<div class="reception-head reception-head-board hospital-simple-head"><div><span class="eyebrow">${esc(state.site?.name||'병원')}</span><h1>${tab==='videos'?'콘텐츠 관리':'병원 설정'}</h1><p>${tab==='videos'?'병원에서 보여줄 영상을 추가하고 재생 순서를 바꿀 수 있습니다.':'운영시간과 병원 정보, 도면과 TV 위치를 변경할 수 있습니다.'}</p></div></div>`;
     let content='';
     if(tab==='output')content=`${hospitalOperationsSummary()}${staffBuildingOverview(groups)}`;
     else if(tab==='videos')content=hospitalVideosPageMarkup();
