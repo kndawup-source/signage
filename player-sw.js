@@ -1,24 +1,33 @@
-/* Clinic Signage Player offline runtime — v2.36.9 */
+/* Clinic Signage Player offline runtime — v2.36.9 (asset revision 2) */
 'use strict';
 const VERSION='2.36.9';
-const SHELL_CACHE=`clinic-signage-player-shell-${VERSION}`;
+// 웹 버전 표기(VERSION)와 별개인 화면 리소스 리비전. 화면 파일을 바꾸면 js/version.js·player.html 과 함께 올린다.
+const ASSET_REV=2;
+const Q=`v=${VERSION}&r=${ASSET_REV}`;
+const SHELL_CACHE=`clinic-signage-player-shell-${VERSION}-r${ASSET_REV}`;
 const MEDIA_CACHE='clinic-signage-playlist-media-v1';
 const RUNTIME_CACHE='clinic-signage-player-runtime-v1';
 const SUPABASE_CDN='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
+const SUPABASE_VENDOR='/vendor/supabase-js-2.118.0.umd.js';
 const SHELL=[
   '/player.html',
-  `/css/app.css?v=${VERSION}`,
-  `/js/boot.js?v=${VERSION}`, 
-  `/js/config.js?v=${VERSION}`,
-  `/js/player-fastboot.js?v=${VERSION}`,
-  `/js/version.js?v=${VERSION}`,
-  `/js/common.js?v=${VERSION}`,
-  `/js/player.js?v=${VERSION}`
+  `/css/app.css?${Q}`,
+  `/js/boot.js?${Q}`,
+  `/js/config.js?${Q}`,
+  `/js/player-fastboot.js?${Q}`,
+  `/js/version.js?${Q}`,
+  `/js/common.js?${Q}`,
+  `/js/player.js?${Q}`,
+  SUPABASE_VENDOR
 ];
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(SHELL_CACHE);
-    for(const url of [...SHELL,SUPABASE_CDN]){try{const target=url.startsWith('http')?url:new URL(url,self.location.origin).href;await cache.add(new Request(target,{mode:url.startsWith('http')?'cors':'same-origin',cache:'reload'}));}catch(_){}}
+    // 같은 서버의 화면 파일은 모두 받아야 설치를 마친다. 하나라도 실패하면 설치를 취소해
+    // 이전 서비스워커(이전 화면 파일 캐시)가 그대로 오프라인 송출을 맡는다.
+    for(const url of SHELL)await cache.add(new Request(new URL(url,self.location.origin).href,{mode:'same-origin',cache:'reload'}));
+    // CDN 사본은 선택 사항 (예전 boot.js 호환). 실패해도 동봉본으로 재생된다.
+    try{await cache.add(new Request(SUPABASE_CDN,{mode:'cors',cache:'reload'}));}catch(_){}
     await self.skipWaiting();
   })());
 });
@@ -76,7 +85,7 @@ self.addEventListener('fetch',event=>{
   if(request.mode==='navigate'&&url.origin===self.location.origin&&url.pathname==='/player.html'){
     event.respondWith(networkFirst(request,async()=>{const cache=await caches.open(SHELL_CACHE);return (await cache.match('/player.html'))||Response.error();},{cacheRuntime:false}));return;
   }
-  if(url.origin===self.location.origin&&(['/js/player.js','/js/player-fastboot.js','/js/common.js','/js/config.js','/js/version.js','/js/boot.js','/css/app.css','/player-release.json'].includes(url.pathname))){
+  if(url.origin===self.location.origin&&(['/js/player.js','/js/player-fastboot.js','/js/common.js','/js/config.js','/js/version.js','/js/boot.js','/css/app.css','/player-release.json',SUPABASE_VENDOR].includes(url.pathname))){
     event.respondWith((async()=>{const shell=await caches.open(SHELL_CACHE),hit=await shell.match(request);if(hit)return hit;return networkFirst(request,async()=>{const runtime=await caches.open(RUNTIME_CACHE);return (await runtime.match(runtimeKey(request)))||Response.error();});})());return;
   }
   if(request.url===SUPABASE_CDN){

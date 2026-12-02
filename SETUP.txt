@@ -1,5 +1,22 @@
+1.2.4 추가: 설치형 마이그레이션 1.2.2 → 1.2.3 → 1.2.4 (미적용만), DB 기능 desktop_status_v3. 웹 2.36.9 유지, TV 캐시 r=2 유지, 병원 관리자 리소스 r=3. 신규 소스의 빌드 및 시험 DB·Windows/macOS 실기기 검증 이후 적용. 상세 PATCH_NOTES_desktop-1.2.4.md.
+
 CLINIC SIGNAGE v2.36.9 · CANONICAL SETUP
-웹 2.36.9 / DB 2.36.9 / 설치형 1.2.1. 기존 DB 2.36.1 이상은 v2.36.6-layout-stability.sql → v2.36.7-security-stability.sql → v2.36.8-auth-stability.sql → v2.36.9-video-delete-scoped.sql 순서로 실행 (이미 적용한 마이그레이션은 생략).
+웹 2.36.9 (리소스 리비전 r=2) / DB 2.36.9 (+ 설치형 추가 SQL 1.2.2 → 1.2.3) / 설치형 1.2.3. 기존 DB 2.36.1 이상은 v2.36.6-layout-stability.sql → v2.36.7-security-stability.sql → v2.36.8-auth-stability.sql → v2.36.9-video-delete-scoped.sql 순서로 실행 (이미 적용한 마이그레이션은 생략).
+
+[설치형 플레이어 1.2.3 명령 상태·대상 기기·업데이트 정책 (추가 SQL, 2026-12)]
+- 순서: v2.36.9-desktop-player-1.2.2.sql (아직 안 했다면) → v2.36.9-desktop-player-1.2.3.sql
+- 1.2.3 SQL은 1.2.2 SQL이 없으면 아무것도 바꾸지 않고 멈춤. 추가 전용·재실행 안전. 병원·TV·영상·관리자·재생목록 데이터 변경 없음
+- 신규 DB: schema.sql 에 이미 포함 (끝부분이 두 마이그레이션 파일과 동일)
+- 확인: select public.app_db_version(); → features 에 desktop_status_v2 / scripts/db-check.sql 0행
+- 테스트 DB 검증: PGHOST=... node scripts/test-desktop-player-upgrade-db.js (새 설치 + 2.36.9→1.2.2→1.2.3 업그레이드·데이터 보존·동시 보고)
+- 업데이트 긴급 중지: desktop_update_policy 표 (desktop-player/OPERATIONS.md §3-5)
+- 1.2.2 PC는 1.2.3 설치파일을 한 번 직접 실행 (1.2.2 → 1.2.3 자동 업데이트 대상 아님)
+
+[설치형 플레이어 1.2.2 상태 보고 (추가 SQL, 2026-12)]
+- 기존 2.36.9 DB: supabase/v2.36.9-desktop-player-1.2.2.sql 실행 (추가 전용: 새 표·함수 3개 추가, app_db_version 기능 목록에 desktop_status_v1 추가. 기존 데이터·다른 함수 변경 없음. 다시 실행해도 안전)
+- 신규 DB: schema.sql 에 이미 포함
+- 확인: select public.app_db_version(); → features 에 desktop_status_v1 / scripts/db-check.sql 0행
+- 미적용 상태에서도 TV 송출·기존 관리자 기능은 그대로 동작하고, 관리자 화면의 '설치형 플레이어' 칸만 나타나지 않는다.
 
 [신규 Supabase 설치]
 1. supabase/schema.sql 전체 실행 (v2.36.9까지 모든 변경 포함 — 이 파일 하나로 완료)
@@ -64,7 +81,7 @@ player-release.json, vercel.json)과 api/ 만 올라갑니다.
 - 슈퍼어드민 로그인: / (슈퍼어드민 PIN만 검사, 병원 주소로는 로그인 불가)
 - 같은 병원 또는 슈퍼어드민에 15분 안에 PIN 10회 실패 시 15분 잠금 (병원 PIN 재설정 시 해당 병원 잠금 해제)
 - 활성 환자(배정/진료중)가 연결된 디스플레이는 삭제할 수 없습니다.
-- 설치형 TV 플레이어: desktop-player/README.md (v1.2.1)
+- 설치형 TV 플레이어: desktop-player/README.md (v1.2.3), 설치·업데이트·복구·서명 키 운영: desktop-player/OPERATIONS.md
 
 [관리자 CSS 유지보수]
 - 새 관리자 디자인 변경은 css/admin-console.css(signage-admin 계층)에서 수행합니다.

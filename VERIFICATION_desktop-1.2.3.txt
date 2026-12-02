@@ -1,0 +1,181 @@
+Clinic Signage 설치형 플레이어 1.2.3 검증 기록
+일시: 2026-12-02 / 환경: Linux x64, Node v22.23.5, Electron 33 (Xvfb), PostgreSQL 15 (embedded), makensis 3
+웹 버전 표기 2.36.9 유지, 리소스 리비전 r=2
+
+== 산출물 SHA-256
+fb623b7b1b227d976c1f23278ff27040e0062fbad6362435652f53bc318bd64a  ClinicSignageSetup-1.2.3.exe
+0bffad2e79290f05a610883e059aaea4e75c5900c800a931f948e397ff299581  ClinicSignagePlayer-1.2.3-mac-arm64.zip
+af9de98617b1815b5e0fcb62ae0c0b59c20139bd67ba32cac4861768396d1846  ClinicSignagePlayer-1.2.3-mac-x64.zip
+
+== 1. 설치형 단위 테스트 (cd desktop-player && npm test)
+ok 1 - apply 정상: 시작 신호 → 교체 → 검증 → 새 버전 실행, 이전 버전 .prev 보존
+ok 2 - apply 중 강제 종료(before_swap) → 다음 실행 때 복구 → 정상 버전 실행
+ok 3 - apply 중 강제 종료(after_swap_old) → 다음 실행 때 복구 → 정상 버전 실행
+ok 4 - apply 중 강제 종료(after_swap_new) → 다음 실행 때 복구 → 정상 버전 실행
+ok 5 - apply: 현재 앱을 옮길 수 없음(잠김) → 기존 유지·이전 버전 원위치(종료 2)
+ok 6 - apply: 새 앱 교체 실패 → 이전(현재) 버전 원복 후 검증(종료 2)
+ok 7 - apply: 준비 표시 없는 새 앱은 설치하지 않음(종료 2)
+ok 8 - 동시 실행 방지: 살아 있는 작업이 잠금 보유 → 거부(5), 죽은 잠금은 정리
+ok 9 - rollback: 이전 버전으로 교체·검증 / 이전 버전 손상 시 거부
+ok 10 - rollback 중 강제 종료(현재 앱을 옮긴 직후) → 다음 실행 때 이전 버전으로 완료
+ok 11 - run: 자동 실행 꺼짐이면 즉시 종료(0), 켜지면 실행 — 설정 파일 변경이 바로 반영
+ok 12 - run: 앱 위치가 바뀌면(설정 파일의 APP_PATH) 새 위치를 실행
+ok 13 - 복구할 정상 버전이 없으면 실행하지 않고 결과 기록
+ok 14 - ES3 문법 (Windows Script Host JScript 호환)
+ok 15 - 전원 차단 복구: extracting(압축 해제 중)
+ok 16 - 전원 차단 복구: extracting(압축 해제 완료, 교체 전)
+ok 17 - 전원 차단 복구: swap_old(이전 .prev 를 .prev.old 로 옮긴 직후)
+ok 18 - 전원 차단 복구: swap_old(현재 폴더를 .prev 로 옮긴 직후)
+ok 19 - 전원 차단 복구: swap_new(새 폴더 교체 직후)
+ok 20 - 전원 차단 복구: restoring(원복 중 새 폴더를 치운 직후)
+ok 21 - 전원 차단 복구: 설치 폴더가 반쯤 지워진 상태(실행 파일만 남음)
+ok 22 - 복구할 정상 버전이 없으면 플레이어를 실행하지 않고 결과를 남긴다
+ok 23 - 이전 버전 크기 기록과 다르면(손상) 복원에 쓰지 않고 완성된 새 버전을 쓴다
+ok 24 - 설치 프로그램이 실행 중(잠금 PID 생존)이면 건드리지 않음 / 죽은 PID 잠금은 무시
+ok 25 - 복원 중 폴더 잠금(백신 검사 등): 재시도 후 실패하면 다음 감시 때 다시 시도
+ok 26 - 실행 중 판별: 같은 사용자 SID·세션·설치 경로만 인정
+ok 27 - 자동 실행 꺼짐·사용자 종료 표시: watch 는 실행 안 함, logon 은 종료 표시 해제 후 실행
+ok 28 - 복구(rollback): 시작 신호 → 플레이어 종료 대기 → 교체 → 검증 → 이전 버전 실행
+ok 29 - 복구: 이전 버전 손상 → 아무것도 바꾸지 않고 현재 버전 재실행(종료 코드 3)
+ok 30 - 복구: 현재 폴더 잠김 → 그대로 두고 재실행(3)
+ok 31 - 복구: 이전 버전 옮기기 실패 → 현재 버전 원복 후 검증(3)
+ok 32 - 복구 중 전원 차단(현재 폴더를 옮긴 직후) → 다음 로그인 때 이전 버전으로 완료
+ok 33 - 복구: 다른 설치·복구가 진행 중이면 거부(5)
+ok 34 - 에이전트 로그 크기 제한(256KB 회전)
+ok 35 - urls: https만 허용하고 주소를 표준화한다
+ok 36 - urls: v1.2.1 의 http 주소는 https 로 올린다
+ok 37 - displays: 저장된 TV 모니터를 id/이름/위치로 다시 찾는다
+ok 38 - displays: 주 모니터(단일 모니터 PC) 송출은 항상 주 모니터
+ok 39 - logger: 용량 상한을 지키고 같은 메시지 반복은 묶는다
+ok 40 - store: 깨진 설정 파일은 직전 정상본(.bak)으로 복구
+ok 41 - Windows 감시 장치: 에이전트 배치·UTF-16 설정·로그인 항목(에이전트)·작업 스케줄러(에이전트 watch)
+ok 42 - macOS LaunchAgent: /bin/bash 에이전트 run, 설정 변경 즉시 반영, 이전(1.2.2) plist 교체
+ok 43 - 설치 실행기: 시작 신호를 확인한 뒤에만 성공 / 조기 종료 코드 / 시간 초과 / 백신 차단
+ok 44 - Windows 설치기: 지원 조건, MZ 검사, 업데이트 인자, 에이전트 복구 인자, 이전 버전 무결성 확인
+ok 45 - macOS 설치기: 번역된(임시) 위치 거부, 준비한 새 앱이 바뀌면 교체 거부
+ok 46 - 무결성 기록: 파일 추가·삭제·변경·링크 변경 감지
+ok 47 - 원격 명령: 같은 ID 재전달 시 재실행 안 함(재시작 반복 방지), 결과는 서버 확인까지 재전송
+ok 48 - manifest: 재전송(release_sequence)·키 세대(key_epoch)·중지·철회·병원 단계 배포
+ok 49 - 재전송 방지: 더 높은 순번을 본 뒤에는 예전 서명 매니페스트를 거부
+ok 50 - 성공: 실제 영상 재생 2분 → 성공, 이전 버전 72시간 보존 후 정리
+ok 51 - 오류 화면(서버는 송출 중인데 재생 안 됨)은 성공으로 보지 않고 기한 후 복구
+ok 52 - 송출하지 않는 시간(운영시간 외): 화면 정상 + 로컬 디코딩 자가 시험 성공일 때만 성공
+ok 53 - 연결 코드 화면(미연결 PC): 화면 정상 + 자가 시험 성공
+ok 54 - 오프라인: 검증 기한 연장은 최대 24시간 — 이후 자가 시험 성공이면 "로컬 확인"으로만 성공, 실패면 복구
+ok 55 - 오프라인이어도 캐시 영상이 실제 재생되면 정상 성공
+ok 56 - 설치 직전 재검증: 철회·중지·파일 변경이면 취소, 서버 연결 안 되면 보류(실패 아님)
+ok 57 - 병원 정책: 업데이트 중지(hold)·최고 허용 버전, 매니페스트의 병원 단계 배포 목록
+ok 58 - 설치 프로그램 실행 실패: 다른 설치 진행 중이면 나중에 재시도, 반복 실패·백신 차단은 실패 기록
+ok 59 - 시작 시 설치 결과: 설치 프로그램 실패·전원 차단 후 에이전트 복원을 구분해 기록
+ok 60 - 복구 전 이전 버전 무결성 확인 실패 → 되돌리지 않고 실패 기록
+ok 61 - 새 버전 부팅 반복 → 복구, 복구 결과 반영 → 7일 차단
+ok 62 - 다운로드: 끊김 → 이어받기, 해시 불일치 폐기, 디스크 부족, 긴급 영상 중 설치 금지
+ok 63 - 지원 안 되는 설치(복구 에이전트 없음 등)는 확인도 하지 않음
+ok 64 - 정상 재생은 조치하지 않는다 (같은 영상 반복·다음 영상 전환 포함)
+ok 65 - 영상 멈춤: nudge → reload → recreate → relaunch(1시간 1회) 단계적 복구
+ok 66 - 정상으로 돌아오면 복구 단계를 초기화한다
+ok 67 - ended 이벤트 유실 감지 → ended 재전송부터 시작
+ok 68 - 서버가 일시정지/운영시간 외라고 하면 멈춰 있어도 조치하지 않는다
+ok 69 - 서버 판단을 모르면(null) 일시정지는 조치하지 않는다
+ok 70 - 렌더러 응답 없음(진단 실패 3회) → 바로 창 재생성
+ok 71 - 모니터가 빠진 동안(hidden)은 판정하지 않는다
+ok 72 - expectsPlayback / atVideoBoundary
+ok 73 - 명시적 재생 상태(웹 플레이어): 운영시간 외·일시정지·콘텐츠 없음은 정상 대기, 긴급 영상 멈춤은 장애
+ok 74 - 명시적 상태: 전환 중(transition)은 잠깐이면 정상, 오래 지속되면 멈춤 / error 는 장애
+# tests 74
+# pass 74
+# fail 0
+
+== 2. 설치형 E2E (xvfb-run -a npm run test:e2e)
+PASS  online: 서비스워커 제어·영상 재생·오프라인 캐시·상태 보고·명시적 재생 상태·04시 정기 새로고침 후에도 서비스워커 유지  (31s)
+PASS  offline: 인터넷 끊김 중 재생 지속·정기 새로고침 연기·강제 새로고침해도 캐시로 재생·복구 시 재생목록 동기화  (60s)
+PASS  state: 관리자 일시정지 → 명시적 상태 paused·재생 기대 없음 → 감시 장치가 장애로 보지 않음 → 해제 후 재생  (47s)
+PASS  selftest: 숨은 창에서 동봉 영상 디코딩 자가 시험 성공  (3s)
+PASS  watchdog: 렌더러 멈춤(무한 루프) → 창 재생성 → 재생 복구  (16s)
+PASS  watchdog: 디코더 멈춤(playbackRate=0, 재생 상태인데 시간 정지) → 단계적 복구 → 재생 복구  (27s)
+PASS  remote: 원격 새로고침 명령 수신 → running → done 결과 보고 → 서버 확인 후 재전송 안 함  (16s)
+PASS  remote: 같은 명령 ID 재전달(서버가 결과를 못 받은 상황) → 한 번만 실행·결과만 다시 보고 → 재시작해도 재실행 안 함  (43s)
+PASS  update: 서명 확인 → 다운로드 → sha512 일치 → 설치 직전 재검증 → 설치 시작 확인 후 종료 → 새 버전 실제 재생 확인 → 성공(이전 버전 72시간 보존)  (17s)
+PASS  update: 오류 화면(재생 안 됨) 상태로는 성공 처리하지 않음 → 제한 시간 뒤 이전 버전 복구  (31s)
+PASS  update: 진료 종료(재생 기대 없음) 화면 + 로컬 디코딩 자가 시험 성공 → 검증 성공  (7s)
+PASS  update: 다운로드 중 강제 종료 → 재시작 후 이어받기(Range) → 무결성 확인 후 설치  (22s)
+PASS  update: 다운로드 중 네트워크 오류(스트림 끊김) → 실패 기록·계속 재생 → 연결 후 이어받아 완료  (5s)
+PASS  update: 설치 프로그램이 시작되지 않음/이미 실행 중 → 기존 플레이어 종료하지 않고 재시도 → 정상 시작되면 그때 종료  (19s)
+PASS  update: 보안 프로그램이 설치 파일 차단 → 실패 기록·재생 지속  (7s)
+PASS  update: 설치 직전 재검증 — 다운로드 후 철회된 버전은 설치하지 않음  (10s)
+PASS  update: 예전 서명 매니페스트 재전송(release_sequence 역행) 거부  (1s)
+PASS  update: 새 버전이 반복해서 비정상 종료 → 이전 버전 무결성 확인 → 복구 → 같은 버전 차단  (10s)
+PASS  update: 이전 버전이 손상된 경우 복구를 시도하지 않음(현재 버전 유지·실패 보고)  (3s)
+PASS  update: 인터넷 끊김 동안에는 복구하지 않음 → 연결 후에도 새 버전이 송출 못 하면 제한 시간 뒤 이전 버전 복구  (76s)
+PASS  update: 오프라인 연장 최대 기한 도달 → 로컬 디코딩 자가 시험 성공 시 local_only 성공(서버 검증과 구분)  (26s)
+NOTE  디코더 멈춤 조치: nudge:frozen
+전체 통과
+
+== 3. DB 새 설치 + 업그레이드 + 데이터 보존 (PGHOST=... node scripts/test-desktop-player-upgrade-db.js)
+PASS  새 설치: schema.sql 적용
+PASS  새 설치: db-check.sql 0행
+PASS  새 설치: test-desktop-player-db.sql
+PASS  새 설치: test-desktop-player-1.2.3-db.sql
+PASS  새 설치: desktop_player_report concurrent first-report: 12 parallel calls, 0 errors, 1 row
+PASS  업그레이드 2.36.9 → 1.2.2 → 1.2.3(2회): 기존 데이터 보존 (sites, rooms, videos, playlists, playlist_items, pin_accounts, signage_groups, site_settings)
+PASS  업그레이드: db-check.sql 0행
+PASS  업그레이드: test-desktop-player-db.sql
+PASS  업그레이드: test-desktop-player-1.2.3-db.sql
+PASS  업그레이드: desktop_player_report concurrent first-report: 12 parallel calls, 0 errors, 1 row
+
+전체 통과
+
+== 4. 저장소 스크립트 테스트·배포 검사·기존 DB 테스트
+== scripts/test-auth-stability.js
+exit=0
+== scripts/test-building-image-api.js
+exit=0
+== scripts/test-desktop-admin-ui.js
+exit=0
+== scripts/test-desktop-player-db-concurrency.js
+FAIL relation "public.sites" does not exist
+exit=1
+== scripts/test-desktop-player-upgrade-db.js
+exit=0
+== scripts/test-layout-stability.js
+exit=0
+== scripts/test-native-media.js
+exit=0
+== scripts/test-pairing-recovery.js
+exit=0
+== scripts/test-security-stability.js
+exit=0
+== scripts/test-site-catalog.js
+Site catalog helper and canonical migration consistency: PASS
+exit=0
+== scripts/test-tv-status.js
+exit=0
+== scripts/test-video-delete-api.js
+exit=0
+== scripts/test-video-delete-scoped.js
+exit=0
+== check-release
+Deployment consistency OK: 2.36.9
+== other sql tests (fresh)
+OK /home/claude/work/signage-main/supabase/schema.sql
+OK /tmp/seed.sql [{"configure_signage_pins":""}]
+OK /home/claude/work/signage-main/scripts/test-site-catalog-db.sql [{"result":"PASS: onboarding, own-site save, cross-site denial, archive, revision, admin access"}]
+OK /home/claude/work/signage-main/scripts/test-video-delete-db.sql [{"result":"PASS: references, counts, tenant permissions, stale signature, single/batch deletion, scoped locks, stale references, R2 
+   (test-desktop-player-db-concurrency.js 단독 실행 FAIL 은 스키마 없는 기본 DB에 연결된 경우였음 → 사전 조건 미충족 시 SKIP 하도록 수정, 스키마 적용 DB에서 통과:
+    desktop_player_report concurrent first-report: 12 parallel calls, 0 errors, 1 row)
+
+== 5. 빌드
+Windows: npx electron-builder --win dir --x64 && node build/win-finish.js → dist/ClinicSignageSetup-1.2.3.exe (NSIS 컴파일 성공, 에이전트 File 포함)
+macOS : npx electron-builder --mac zip --x64 --arm64 → mac-x64.zip, mac-arm64.zip (서명 없음)
+app.asar 포함 확인: src/agent/csp-agent.js, src/agent/csp-agent.sh, src/selftest.html/.js/.mp4, src/update-keys.json
+
+== 6. 미검증 (실제 장비 필요)
+
+- Windows 실제 실행: NSIS 설치기(교체·원복·뮤텍스·종료 코드), JScript 에이전트(WSH·WMI SID/세션 판별·작업 스케줄러 XML 등록·HKCU Run), 실제 전원 차단·폴더 잠금·Defender 격리. 이 환경에서 Wine 이 동작하지 않아 설치기 실행 불가 — 로직은 같은 소스를 가짜 Windows 호스트로 돌린 단위 테스트로만 확인
+- macOS 실제 실행: LaunchAgent 등록/해제(`launchctl`), App Translocation, 자동 업데이트 후 Gatekeeper, ad-hoc 재서명
+- 1.2.2 → 1.2.3 자동 업데이트 경로 (지원하지 않음 — 수동 설치로 전환)
+- 다중 모니터 실제 장비
+- 실제 Supabase(RLS·PostgREST)·Vercel·R2, GitHub Actions 워크플로
+- 수일 이상 장기 연속 운영(메모리·로그·GPU)
+- macOS zip 서명·공증 없음, Windows 코드서명 없음
+
