@@ -1,0 +1,28 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install NSIS
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Install dependencies and test
+        working-directory: desktop-player
+        run: |
+          npm ci
+          npm test
+      - name: Build Windows installer
+        working-directory: desktop-player
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-x64
+          path: desktop-player/dist/ClinicSignageSetup-*.exe
+          if-no-files-found: error
