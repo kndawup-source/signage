@@ -895,7 +895,7 @@
     const cls=`hospital-floor-row${selectedFloorId===g.id?' is-selected':''}${hasPlaybackIssue?' has-issue':''}`;
     return `<button type="button" class="${cls}" data-staff-select-floor="${esc(g.id)}" aria-pressed="${selectedFloorId===g.id?'true':'false'}">
       <span class="hospital-floor-number">${n}F</span>
-      <span class="hospital-floor-name" title="${esc(shortName)}">${esc(shortName)}<small>${rooms.length}대</small></span>
+      <span class="hospital-floor-name" title="${esc(shortName)}">${esc(shortName)}<small>${rooms.length}대</small><span class="floor-ops-floor-state" data-ops-floor-status="${esc(g.id)}">${floorStatusDots(rooms)}</span></span>
       <span class="hospital-floor-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
     </button>`;
   }
@@ -2568,7 +2568,10 @@
     qsa('[data-ops-video]').forEach(el=>{const r=roomById(el.dataset.opsVideo);if(r)el.textContent=displayControlMode(r)==='manual'?'현장 수동 운영':(currentVideoTitle(r));});
     state.rooms.forEach(repaintPlayerDiagnostics);
     qsa('[data-ops-reason]').forEach(el=>{const r=roomById(el.dataset.opsReason);if(r)el.textContent=roomIssueReason(r)||' ';});
-    qsa('[data-ops-floor-status]').forEach(el=>{const group=state.groups.find(g=>g.id===el.dataset.opsFloorStatus);if(!group)return;const rs=state.rooms.filter(r=>r.group_id===group.id);el.innerHTML=floorStatusDots(rs);el.closest('.hospital-floor-row')?.classList.toggle('has-issue',rs.some(r=>tvCat(r)==='issue'));});
+    const floorGroups=new Map(groupedRooms().map(g=>[String(g.id),g]));
+    const ungroupedRooms=state.rooms.filter(r=>!r.group_id);
+    if(ungroupedRooms.length&&!floorGroups.has('ungrouped'))floorGroups.set('ungrouped',{rooms:ungroupedRooms});
+    qsa('[data-ops-floor-status]').forEach(el=>{const group=floorGroups.get(String(el.dataset.opsFloorStatus));if(!group)return;const rs=group.rooms;const dots=floorStatusDots(rs);if(el.dataset.floorDotsMarkup!==dots){el.innerHTML=dots;el.dataset.floorDotsMarkup=dots;}el.closest('.hospital-floor-row')?.classList.toggle('has-issue',rs.some(r=>tvCat(r)==='issue'));});
     qsa('[data-floor-stats]').forEach(el=>{const g=state.groups.find(x=>x.id===el.dataset.floorStats);if(g)el.innerHTML=tvCountChips(tvCounts(state.rooms.filter(r=>r.group_id===g.id)));});
     groupedRooms().forEach(g=>paintStaffGroup(g));
     /* 도면 공간 색도 같은 5초 주기로 다시 칠한다 */
