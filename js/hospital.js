@@ -349,16 +349,17 @@
     const overall=linkedSpace?floorSpaceBroadcastStatus(linkedSpace):room?roomDisplayStatus(room):{key:'empty',label:'TV 없음'};
     const rows=rooms.map(r=>{
       const summary=roomVideoSummary(r),current=summary.video,status=roomDisplayStatus(r),isManual=displayControlMode(r)==='manual';
-      const videoTitle=isManual?'현장에서 관리하는 TV':summary.title;
+      const videoTitle=isManual?'현장 수동 운영':summary.title;
+      const contentLabel=isManual?'관리 방식':summary.detail.startsWith('현재 재생')?'현재 재생 영상':'설정된 콘텐츠';
       const configured=String(r.default_playlist_id||group?.default_playlist_id||'');
       const opts=state.playlists.filter(p=>p.active!==false&&(p.site_id===targetSiteId||p.site_id==null)).map(p=>`<option value="${esc(p.id)}" ${String(p.id)===configured?'selected':''}>${esc(p.name)}${p.site_id==null?' · 공용':''}</option>`).join('');
       const selected=room&&String(r.id)===String(room.id);
       const panelId=`mapTvManage-${r.id}`;
       return `<article class="space-simple-tv-card ${selected?'is-map-selected-tv':''}" data-map-tv-row="${esc(r.id)}">
         <div class="space-simple-tv-row">
-          <div class="space-simple-tv-thumb">${staffFloorInlineThumb(current,'floor-space-current-thumb','현재 영상 보기')}</div>
-          <div class="space-simple-tv-info"><strong>${esc(r.name)}</strong><span class="space-simple-video-title">${esc(videoTitle)}</span><small>${esc(isManual?'현장에서 관리하는 TV':summary.detail)} · ${esc(playlistById(configured)?.name||'재생목록 미지정')}</small><small>${esc(status.label)}</small></div>
-          <button type="button" class="btn small map-tv-toggle" data-map-tv-toggle="${esc(r.id)}" aria-expanded="false" aria-controls="${esc(panelId)}">TV 관리 <span aria-hidden="true">▾</span></button>
+          <div class="space-simple-tv-thumb">${staffFloorInlineThumb(current,'floor-space-current-thumb','영상 미리보기')}</div>
+          <div class="space-simple-tv-info"><div class="place-tv-title"><strong>${esc(r.name)}</strong><span class="place-tv-state state-${esc(status.cat)}"><i aria-hidden="true"></i>${esc(status.label)}</span></div><div class="place-tv-content"><span>${esc(contentLabel)}</span><b>${esc(videoTitle)}</b></div></div>
+          <button type="button" class="btn small map-tv-toggle" data-map-tv-toggle="${esc(r.id)}" aria-expanded="false" aria-controls="${esc(panelId)}">TV 관리 <span class="place-chevron" aria-hidden="true"></span></button>
         </div>
         <div class="map-tv-manage-body" id="${esc(panelId)}" data-map-tv-panel="${esc(r.id)}" hidden>
           <div class="map-tv-manage-heading"><strong>${esc(r.name)} · 영상 바꾸기</strong><small>선택한 재생목록을 이 TV에 적용합니다.</small></div>
@@ -374,9 +375,9 @@
     const reason=groupReason||(room?roomBroadcastReason(room):'이 공간을 이용하는 분들에게 필요한 안내 영상을 보여주기 위해서입니다.');
     const more=`<details class="space-simple-more"><summary>공간 설명 더 보기</summary><div class="space-simple-more-grid"><div><small>이곳은</small><b>${esc(journey.stage||'공간 이용 중')}</b><span>${esc(journey.need||'')}</span></div><div><small>주로 보여주는 내용</small><b>${esc(journey.content||'안내 영상')}</b><span>${esc(journey.why||'')}</span></div></div></details>`;
     return `<div class="floor-room-focus floor-space-focus floor-map-unified-inspector space-simple-inspector" data-map-inspector-kind="place">
-      <div class="space-simple-header"><div class="space-simple-heading"><small>${esc(location)}</small><h3>${esc(heading)}</h3><span class="space-simple-heading-sub">TV ${rooms.length}대</span></div><div class="space-simple-header-end"><span class="space-simple-status status-${overall.key}">${esc(overall.label)}</span></div></div>
-      <section class="space-simple-main" aria-label="이곳의 TV"><div class="space-simple-section-title">이곳의 TV</div><div class="space-simple-tv-list">${rows||'<div class="space-simple-empty">등록된 TV가 없습니다.</div>'}</div></section>
-      ${linkedSpace?`<div class="space-simple-actions"><button type="button" class="btn small" data-map-edit-space="${esc(linkedSpace.id)}">공간 편집</button><button type="button" class="btn small primary" data-map-add-tv="${esc(linkedSpace.id)}">+ TV 추가</button></div>`:''}<details class="space-simple-more"><summary>송출 설명</summary><p>${esc(reason)}</p></details>
+      <div class="space-simple-header"><div class="space-simple-heading"><small>${esc(location)}</small><div class="place-heading-line"><h3>${esc(heading)}</h3><span class="space-simple-heading-sub">TV ${rooms.length}대</span></div></div><div class="space-simple-header-end"><span class="space-simple-status status-${overall.key}">${esc(overall.label)}</span></div></div>
+      <section class="space-simple-main" aria-label="등록 TV"><div class="space-simple-section-title">등록 TV</div><div class="space-simple-tv-list">${rows||'<div class="space-simple-empty">등록된 TV가 없습니다.</div>'}</div></section>
+      ${linkedSpace?`<div class="space-simple-actions"><button type="button" class="btn small" data-map-edit-space="${esc(linkedSpace.id)}">공간 편집</button><button type="button" class="btn small primary" data-map-add-tv="${esc(linkedSpace.id)}">+ TV 추가</button></div>`:''}<details class="space-simple-more"><summary>이 공간의 송출 목적</summary><p>${esc(reason)}</p></details>
     </div>`;
   }
   function staffFloorSpacePreviewHtml(sp){return mapSelectionInspector({space:sp});}
@@ -2451,6 +2452,7 @@
         qsa('[data-map-tv-toggle]',event.currentTarget).forEach(b=>b.setAttribute('aria-expanded','false'));
         panel.hidden=!opening;
         toggle.setAttribute('aria-expanded',String(opening));
+        if(opening&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches&&panel.animate)panel.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'translateY(0)'}],{duration:200,easing:'ease-out'});
         return;
       }
       const action=event.target.closest('[data-staff-playlist-apply],[data-staff-open-room-detail],[data-tv-edit-playlist]');
