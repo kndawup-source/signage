@@ -842,7 +842,7 @@
   }
   let layoutDraft=null,layoutDraftSaving=false;
   function isInteracting(){
-    if(layoutPanelOpen||layoutDraft||layoutDraftSaving||floorBulkBusy||qs('#floorTvSearch')?.value||qs('#floorTvFilter')?.value||qs('[data-floor-tv-select]:checked'))return true;
+    if(busy||layoutPanelOpen||layoutDraft||layoutDraftSaving||floorBulkBusy||qs('#floorTvSearch')?.value||qs('#floorTvFilter')?.value||qs('[data-floor-tv-select]:checked'))return true;
     if(catalogDirty||catalogSaving||deletingHospitalVideo||videoUsageBusy||tab==='videos'&&(mediaDirty||mediaSaving))return true;
     const a=document.activeElement,root=qs('#hospitalRoot');
     if(root?.querySelector('.floor-inline-video-panel'))return true;
@@ -2235,11 +2235,39 @@
     return `<details class="monitor-group staff-monitor-group group-state-${summary.key}" data-staff-group="${esc(group.id)}"><summary class="monitor-group-summary"><div class="monitor-group-overview"><div class="monitor-group-title-row"><h2>${esc(groupDisplayName(group.name))}</h2>${group.role_label?`<span class="floor-type-label">${esc(group.role_label)}</span>`:`<span class="floor-type-label">${esc(careTypeLabel(group.care_type))}</span>`}<span class="group-status-badge status-${summary.key}" data-staff-group-status>${esc(summary.label)}</span></div><p class="floor-purpose-summary">${esc(group.content_intro||group.signage_purpose||'송출 목적가 등록되지 않았습니다')}</p><div class="group-metric-row"><span>공간 <b data-staff-group-total>${summary.total}</b></span><span>재생 중 <b data-staff-group-live>${summary.live}</b></span><span>연결됨 <b data-staff-group-online>${summary.online}</b></span><span>수동 <b>${summary.manual+summary.manualNeedsCheck}</b></span><span>문제 <b data-staff-group-issues>${summary.issues}</b></span></div><p data-staff-group-summary>${esc(nowText)}${group.target_audience?` · 대상 ${esc(group.target_audience)}`:''}</p></div><span class="group-detail-link">상세보기</span></summary><div class="monitor-group-body">${groupContentTopicsMarkup(group)}${group.waiting_area_note?`<div class="floor-reason-note"><b>고객 대기공간</b><span>${esc(group.waiting_area_note)}</span></div>`:''}${group.signage_reason?`<div class="floor-reason-note"><b>왜 이 영상을 보여주나요?</b><span>${esc(group.signage_reason)}</span></div>`:''}<div class="monitor-room-grid staff-monitor-room-grid">${[...group.rooms].sort((a,b)=>roomProblemRank(a)-roomProblemRank(b)||(a.sort_order||0)-(b.sort_order||0)).map(roomCard).join('')}</div></div></details>`;
   }
 
+  function displayModeSettingsHtml(r){
+    return `<div class="staff-tv-overlay-settings"><div class="staff-tv-overlay-heading"><b>운영 방식</b><small>원격 관리로 변경하면 TV 연결 및 송출 제어 메뉴가 나타납니다.</small></div><div class="staff-tv-overlay-row"><select data-tv-control-mode="${esc(r.id)}" aria-label="${esc(r.name)} 운영 방식">${CONTROL_MODES.map(([v,l])=>`<option value="${v}"${v===displayControlMode(r)?' selected':''}>${esc(l)}</option>`).join('')}</select><button type="button" class="btn small" data-tv-control-save="${esc(r.id)}">변경</button></div></div>`;
+  }
+  async function changeDisplayMode(roomId,button){
+    const r=roomById(roomId),select=button?.parentElement?.querySelector('[data-tv-control-mode]');
+    if(!r||!select||busy||layoutDraft||layoutDraftSaving)return;
+    const next=select.value;
+    if(!CONTROL_MODES.some(([v])=>v===next))return toast('올바른 운영 방식을 선택하세요.','error');
+    if(next===displayControlMode(r)){delete select.dataset.dirty;return;}
+    // The existing RPC also writes layout fields. Pass the original values, not a derived floor or inferred space.
+    if(!r.group_id||!state.groups.some(g=>g.id===r.group_id&&g.kind==='floor'))return toast('먼저 TV를 등록된 층에 배치하세요.','error');
+    if(!window.confirm(`${r.name}의 운영 방식을 ${CONTROL_MODES.find(([v])=>v===next)[1]}(으)로 변경할까요?${next==='manual'?'\n기존 기기 연결이 자동으로 해제되거나 영상이 중지되는 것은 아닙니다.':''}`))return;
+    busy=true;layoutRevision++;button.disabled=true;select.disabled=true;
+    let saved=false;
+    try{
+      const {error}=await db.rpc('staff_set_display_setup',{p_room:r.id,p_mode:next,p_x:r.map_x_pct??null,p_y:r.map_y_pct??null,p_note:r.display_note??null,p_space:r.floor_space_id??null,p_group:r.group_id});
+      if(error)throw error;
+      saved=true;layoutRevision++;r.display_control_mode=next;
+      if(next==='manual'&&r.manual_check_status==='not_required')r.manual_check_status='needs_check';
+      if(next!=='manual')r.manual_check_status='not_required';
+      delete select.dataset.dirty;
+      renderPreservingUi(true);
+      toast(next==='manual'?'수동 운영으로 변경했습니다.':'운영 방식을 변경했습니다. 아래에서 TV를 연결하세요.');
+      try{await load();}catch(e){toast('설정은 저장됐습니다. 최신 상태 확인을 위해 페이지를 새로고침하세요.','error');}
+    }catch(e){toast(saved?'설정은 저장됐습니다. 페이지를 새로고침하세요.':displaySetupRpcMissing(e)?dbVersionMessage():displayManageErrorMessage(e),'error');}
+    finally{busy=false;button.disabled=false;select.disabled=false;}
+  }
   function roomCard(r){
     const p=patientForRoom(r.id),quick=isQuickSession(r),st=r.player_status||{},display=roomDisplayStatus(r),health=roomHealth(r),current=currentVideoTitle(r),next=nextVideoTitle(r)==='—'?'':nextVideoTitle(r),activeTreatment=p?.treatment||r.session_treatment||'';
     const audience=[p?.age_group||r.session_age_group,p?.gender||r.session_gender].filter(Boolean).map((v,i)=>i===0?ageLabel(v):genderLabel(v)).filter(x=>x!=='전체').join(' · '),manual=!!r.manual_active&&Array.isArray(r.manual_video_ids)&&r.manual_video_ids.length>0,defaultPlaylist=playlistById(r.default_playlist_id),currentVideo=currentVideoForRoom(r),on=staffIsOnline(r);
     const progress=st.duration?`${formatDuration(st.current_time||0)} / ${formatDuration(st.duration)}`:'';
     return `<details class="monitor-room staff-monitor-room health-${health}" data-room-card="${r.id}" data-health="${health}"><summary><div class="monitor-room-top"><div class="monitor-room-name"><span data-staff-live-dot class="dot ${on?'on':''}"></span><b>${esc(r.name)}</b></div><span class="room-status-badge status-${display.key} cat-${display.cat}" data-staff-room-status>${esc(display.label)}</span></div><div class="monitor-current-thumb" data-staff-live-thumb>${staffThumbLink(currentVideo,'monitor-current-thumb-link','현재 영상 열기')}</div><div class="monitor-now"><span>적용 중인 설정 · ${esc(priorityLabel(st.priority||st.mode))}</span><b data-staff-live-title>${esc(current)}</b><small data-staff-live-detail>${displayControlMode(r)==='manual'?esc(roomIssueReason(r)):(on?`${esc(playbackLabel(st.playback_state))}${progress?` · ${progress}`:''}${roomIssueReason(r)?` · ${esc(roomIssueReason(r))}`:''}`:'플레이어 응답 없음')}</small></div><div class="monitor-next"><span>다음</span><b data-staff-live-next>${esc(next||'—')}</b></div><div class="monitor-card-foot"><span>${esc(roomTypeLabel(r.room_mode))}${manual?' · 개별 영상':activeTreatment?` · ${esc(treatmentLabel(activeTreatment))}`:defaultPlaylist?` · ${esc(defaultPlaylist.name)}`:''}</span><b>관리</b></div></summary><div class="monitor-room-controls staff-room-control-body">
+      ${displayModeSettingsHtml(r)}
       ${playerDiagnosticsHtml(r)}
       <div class="staff-tv-overlay-settings"><div class="staff-tv-overlay-heading"><b>영상 위에 문구 표시</b><small>이 TV에서 나오는 영상 아래쪽에 문구를 보여줍니다. 비워서 저장하면 문구가 사라집니다.</small></div><div class="staff-tv-overlay-row"><input type="text" maxlength="160" data-tv-overlay-input="${esc(r.id)}" value="${esc(r.overlay_text||'')}" placeholder="예: 진료 대기 고객 안내" aria-label="${esc(r.name)} TV 화면 문구"><button type="button" class="btn small" data-tv-overlay-save="${esc(r.id)}">저장</button></div>${displayControlMode(r)==='manual'?'<small>현장 관리 TV는 원격 문구 표시를 확인할 수 없습니다.</small>':'<small>영상 자체는 수정되지 않습니다. 변경 후 플레이어에서 반영되는지 확인하세요.</small>'}</div>
       ${audience?`<div class="room-output-note">맞춤 대상 · ${esc(audience)}</div>`:''}
@@ -2442,6 +2470,7 @@
     floorStage?.addEventListener('click',e=>{if(e.target.closest('[data-staff-floor-room],[data-floor-space]'))return;qsa('[data-tv-id][data-map-linked]').forEach(el=>el.removeAttribute('data-map-linked'));floorStage.classList.remove('has-map-focus');delete floorStage.dataset.focusKind;delete floorStage.dataset.focusId;qsa('.is-selected,.is-selected-space,.is-focus-context',floorStage).forEach(x=>x.classList.remove('is-selected','is-selected-space','is-focus-context'));const inspector=qs('[data-staff-floor-zone-inspector]');if(inspector)inspector.innerHTML='<div class="floor-zone-inspector-empty"><div><b>도면에서 TV나 공간을 눌러주세요.</b></div><p>어떤 영상이 나오는지, 왜 나오는지 볼 수 있습니다.</p></div>';});
 
     qsa('#hospitalRoot select').forEach(el=>el.addEventListener('change',()=>{el.dataset.dirty='1';}));
+    qsa('[data-tv-control-save]').forEach(b=>b.addEventListener('click',()=>void changeDisplayMode(b.dataset.tvControlSave,b)));
     qsa('[data-tv-overlay-save]').forEach(b=>b.addEventListener('click',()=>saveTvOverlayText(b.dataset.tvOverlaySave)));
     qsa('[data-staff-playlist-apply]').forEach(b=>b.addEventListener('click',()=>setRoomPlaylist(b.dataset.staffPlaylistApply,b)));
     qsa('[data-staff-player-open]').forEach(b=>b.addEventListener('click',()=>openRoomPlayer(b.dataset.staffPlayerOpen)));
