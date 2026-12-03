@@ -1,0 +1,90 @@
+/* Final administrative layout rules. No player styles. Deliberately unlayered:
+   older unlayered map styles otherwise override the administrative layer. */
+body:is(.hospital-page,.superadmin-page){--ui-control:40px;--ui-gap:8px;--ui-pad:20px}
+body:is(.hospital-page,.superadmin-page) :is(.btn,.btn.small){box-sizing:border-box;min-height:var(--ui-control);height:auto;padding:8px 12px;font-size:14px;line-height:1.35;white-space:normal;display:inline-flex;align-items:center;justify-content:center;text-align:center;max-width:100%}
+body:is(.hospital-page,.superadmin-page) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=hidden]),select){box-sizing:border-box;min-width:0;max-width:100%;min-height:var(--ui-control);font-size:14px;line-height:1.4;padding-block:8px}
+body:is(.hospital-page,.superadmin-page) :is(input,select,textarea,button,a)[hidden],body:is(.hospital-page,.superadmin-page) [hidden]{display:none!important}
+body:is(.hospital-page,.superadmin-page) :is(.field,.map-existing-link label,.staff-tv-overlay-row label){min-width:0;display:grid;gap:6px;margin:0;align-content:start;font-size:13px;font-weight:600}
+body:is(.hospital-page,.superadmin-page) :is(.field,.map-existing-link label,.staff-tv-overlay-row label)>:is(input:not([type=checkbox],[type=radio]),select,textarea){width:100%;min-width:0}
+body:is(.hospital-page,.superadmin-page) :is(.inline,.superadmin-site-actions,.media-work-editor-actions,.site-catalog-actions,.floor-space-list-actions){flex-wrap:wrap;gap:var(--ui-gap);align-items:center;min-width:0}
+body:is(.hospital-page,.superadmin-page) :is(dialog,.modal){max-width:calc(100vw - 24px);box-sizing:border-box}
+body:is(.hospital-page,.superadmin-page) dialog{max-height:calc(100dvh - 24px);overflow:auto}
+body:is(.hospital-page,.superadmin-page) :is(.staff-tv-overlay-heading,.floor-ops-tv-heading,.superadmin-subhead,.media-work-section-head)>:is(b,h3){font-size:16px;line-height:1.4;margin:0}
+body:is(.hospital-page,.superadmin-page) :is(.staff-tv-overlay-heading,.floor-ops-tv-heading,.superadmin-subhead,.media-work-section-head)>small{font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere}
+body.hospital-page :is(.staff-tv-overlay-settings,.manual-display-panel,.tv-audio-settings){padding:var(--ui-pad);margin:12px 0;display:grid;gap:12px;min-width:0}
+body.hospital-page .staff-tv-overlay-heading{display:grid;gap:4px;min-width:0}
+body.hospital-page .staff-tv-overlay-settings>small{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+body.hospital-page :is(.staff-tv-overlay-row,.map-existing-link){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:var(--ui-gap);min-width:0;flex-direction:unset}
+body.hospital-page :is(.staff-tv-overlay-row,.map-existing-link)>:is(input,select,label){min-width:0;width:100%;max-width:none;margin:0}
+body.hospital-page :is(.staff-tv-overlay-row,.map-existing-link)>.btn{margin:0;width:auto;min-width:80px;align-self:end}
+body.hospital-page .tv-audio-mute-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid #dce3eb;font-size:14px;font-weight:600}
+body.hospital-page .tv-audio-mute-row .btn[aria-pressed=true]{background:#eef3f8;border-color:#7890ad;color:#233e65}
+body.hospital-page .tv-audio-volume-row{grid-template-columns:minmax(0,1fr) auto}
+body.hospital-page .tv-audio-volume-row label{min-width:0;max-width:none}
+body.hospital-page .staff-output-row{display:grid;grid-template-columns:minmax(80px,auto) minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0}
+body.hospital-page .staff-output-row>span{font-size:13px;white-space:normal}
+body.hospital-page .staff-output-row select{width:100%;min-width:0}
+body.hospital-page .floor-tv-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 0;margin:0 0 12px;border-bottom:1px solid #e3e8ee}
+body.hospital-page .floor-tv-filter-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;align-items:center}
+body.hospital-page .floor-tv-selection-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+body.hospital-page .floor-tv-command-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+body.hospital-page .floor-tv-tools :is(input[type=search],select){width:100%;min-width:0;margin:0}
+body.hospital-page .floor-tv-tools label{display:flex;gap:6px;align-items:center;min-height:var(--ui-control);font-size:13px}
+body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary{display:grid;grid-template-columns:20px 32px minmax(0,1fr) minmax(0,190px) 22px;align-items:center;gap:10px;padding:12px 14px;min-height:64px;list-style:none}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-tv-main{min-width:0;overflow:visible;display:grid;gap:3px;grid-column:3}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-tv-main>b{font-size:16px;line-height:1.4;overflow:visible;white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary .floor-ops-video{font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-state{grid-column:4;max-width:100%;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.4;text-align:center;justify-self:end;font-size:12px;padding:6px 9px}
+body.hospital-page .floor-ops-state .st-detail{display:inline;white-space:normal}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-expand{grid-column:5;justify-self:end;align-self:center}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-tv-drag-handle{grid-column:2;width:32px;height:32px;min-width:0;justify-self:center}
+body.hospital-page .floor-ops-tv-summary>input[type=checkbox]{grid-column:1;width:18px;height:18px;margin:0;justify-self:center}
+body.hospital-page .floor-ops-tv-expanded{min-width:0;padding:var(--ui-pad)}
+body.hospital-page .floor-tv-manage-actions>span{min-width:0!important;overflow-wrap:anywhere;flex:1 1 200px!important}
+body.hospital-page .tv-update-slot:empty{display:none}
+body.hospital-page .tv-update-badge{display:inline-block;max-width:100%;font-size:12px;line-height:1.4;white-space:normal;color:#795511;background:#fff4d8;border-radius:5px;padding:3px 7px;font-weight:600}
+body.hospital-page .tv-update-badge.pending-update{color:#526176;background:#eef2f6}
+body.superadmin-page .sa-update-count{color:#795511}
+body.hospital-page .space-simple-inspector :is(.space-simple-main,.space-simple-header,.space-simple-tv-info){min-width:0;overflow-wrap:anywhere}
+body.hospital-page .space-simple-inspector :is(.space-simple-actions,.map-tv-manage-picker){flex-wrap:wrap;gap:8px}
+body.hospital-page :is(.media-work-controls,.media-work-editor-actions,.media-work-queue-actions,.floor-space-content-fields,.display-purpose-field,.hospital-video-upload-controls)>*{min-width:0;max-width:100%}
+body.superadmin-page .sa-floor-dots small{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:760px){
+ body:is(.hospital-page,.superadmin-page){--ui-control:44px;--ui-pad:16px}
+ body:is(.hospital-page,.superadmin-page) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=hidden]),select,textarea){font-size:16px}
+ body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary{grid-template-columns:20px 32px minmax(0,1fr) 22px;grid-template-rows:auto auto;gap:6px 8px;padding:12px;min-height:0}
+ body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-tv-main{grid-column:3;grid-row:1;align-self:center}
+ body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-tv-main>b{font-size:15px}
+ body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-state{grid-column:3;grid-row:2;justify-self:start;text-align:left}
+ body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-expand{grid-column:4;grid-row:1 / 3}
+ body.hospital-page .floor-ops-tv-summary>input[type=checkbox],body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-tv-drag-handle{grid-row:1 / 3}
+ body.hospital-page .floor-tv-filter-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ body.hospital-page .floor-tv-selection-row{grid-template-columns:minmax(0,1fr) auto}
+ body.hospital-page .floor-tv-selection-row>label{grid-column:1/-1}
+ body.hospital-page .floor-tv-command-row>.btn{flex:1 1 140px}
+ body.hospital-page .staff-output-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.hospital-page .staff-output-row>:is(span,select){grid-column:1/-1}
+ body.hospital-page .floor-tv-manage-actions>span{flex-basis:100%!important}
+ body.hospital-page .floor-tv-manage-actions>.btn{flex:1 1 100px}
+ body.hospital-page .space-simple-inspector .space-simple-actions>.btn{flex:1 1 100px}
+ body.superadmin-page .superadmin-site-actions>.btn{flex:1 1 160px}
+}
+@media(max-width:460px){
+ body.hospital-page :is(.staff-tv-overlay-row,.map-existing-link){grid-template-columns:minmax(0,1fr)}
+ body.hospital-page :is(.staff-tv-overlay-row,.map-existing-link)>.btn{width:100%}
+ body.hospital-page .floor-tv-filter-row{grid-template-columns:minmax(0,1fr)}
+ body.hospital-page .floor-tv-command-row>.btn{flex-basis:120px}
+ body.hospital-page .floor-ops-tv-expanded{padding:12px}
+ body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary{padding:10px 8px;gap:6px;grid-template-columns:18px 30px minmax(0,1fr) 18px}
+ body.superadmin-page .sa-floor{grid-template-columns:48px minmax(0,1fr) 30px 76px;gap:5px}
+}
+body.hospital-page .floor-zone-inspector-empty{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:14px 16px}
+body.hospital-page .floor-zone-inspector-empty b{font-size:14px;white-space:normal;overflow-wrap:anywhere;word-break:keep-all}
+body.hospital-page .floor-zone-inspector-empty p{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+body.hospital-page>.floor-tv-drag-ghost{grid-template-columns:20px 32px minmax(0,1fr) minmax(0,190px) 22px;align-items:center;gap:10px}
+body.hospital-page>.floor-tv-drag-ghost>.floor-ops-tv-main{grid-column:3;min-width:0}
+body.hospital-page>.floor-tv-drag-ghost>.floor-ops-state{grid-column:4;max-width:100%;white-space:normal;overflow:visible;text-overflow:clip}
+body.hospital-page>.floor-tv-drag-ghost>.floor-ops-expand{grid-column:5}
+@media(max-width:760px){body.hospital-page>.floor-tv-drag-ghost{grid-template-columns:20px 32px minmax(0,1fr) 22px;grid-template-rows:auto auto;gap:6px 8px}body.hospital-page>.floor-tv-drag-ghost>.floor-ops-tv-main{grid-row:1}body.hospital-page>.floor-tv-drag-ghost>.floor-ops-state{grid-column:3;grid-row:2;justify-self:start}body.hospital-page>.floor-tv-drag-ghost>.floor-ops-expand{grid-column:4;grid-row:1/3}}
+
+.sa-floor-dots small { min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
