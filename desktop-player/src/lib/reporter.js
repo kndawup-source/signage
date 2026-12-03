@@ -39,7 +39,7 @@ class StatusReporter {
       this.nextAt = this.lastSentAt + this.intervalMs + Math.floor((Math.random() * 2 - 1) * 30000);
       this.lastResult = { ok: !!res?.ok, at: new Date(this.lastSentAt).toISOString(), error: res?.error || null };
       if (res?.ok) this.lastSuccessAt = this.lastSentAt;
-      if (res?.error === 'unknown_key') { this.nextAt = this.now() + 15 * MIN; this.deviceManaged = null; this.onRevoked?.(key); return; }
+      if (res?.error === 'unknown_key') { this.nextAt = this.now() + 15 * MIN; this.deviceManaged = null; await this.onRevoked?.(key); return; }
       if (typeof res?.device_managed === 'boolean') this.deviceManaged = res.device_managed;
       if (res?.update_policy && typeof res.update_policy === 'object') { try { this.onPolicy?.(res.update_policy); } catch (_) {} }
       // 결과 확인: 서버가 받은 결과는 다시 보내지 않는다 (완료/실패는 확정, received/running 은 다음 단계에서 다시 보냄)

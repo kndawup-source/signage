@@ -1,4 +1,4 @@
-# Clinic Signage Player 1.2.6 (Windows / macOS 설치형)
+# Clinic Signage Player 1.2.9 (Windows / macOS 설치형)
 
 웹 플레이어(`player.html?key=TV키`)를 전체화면으로 띄우는 설치형 앱. 병원 PC에 **한 번 설치한 뒤 방문 없이 장기간 무인 운영**하는 것이 목표다.
 설치·업데이트·복구·서명 키 운영 절차는 [OPERATIONS.md](OPERATIONS.md) 를 본다. 1.2.4 변경 내용·배포 제한은 저장소 루트 `PATCH_NOTES_desktop-1.2.4.md`. 설치 파일은 새로 빌드하고 실기기 시험 후 배포한다.
@@ -63,7 +63,7 @@ npm test                      # 단위 89개: 설정·로그·모니터·재생 
 xvfb-run -a npm run test:e2e  # 실제 Electron 21개 시나리오 (ffmpeg 필요)
 npm run dist:win              # electron-builder dir + build/win-finish.js (NSIS 필요)
 npm run dist:mac              # macOS에서 dmg / 리눅스는 dist:mac-zip (서명 없음)
-npm run manifest -- --version 1.2.6 --sequence N --base-url https://... --win ... --mac-arm64 ... --mac-x64 ... --key 비밀키.pem
+npm run manifest -- --version 1.2.9 --sequence N --base-url https://... --win ... --mac-arm64 ... --mac-x64 ... --key 비밀키.pem
 ```
 - 업데이트 서명 공개키: `src/update-keys.json` (epoch 1). 비밀키는 저장소에 두지 않는다
 - DB 검증(테스트 전용 PostgreSQL): `PGHOST=... node ../scripts/test-desktop-player-upgrade-db.js`
