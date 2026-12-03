@@ -471,15 +471,15 @@
   // A short, evidence-based summary. Never imply that monitor output is remotely verified.
   // ---- 설치형 플레이어(데스크톱 앱 1.2.2+) 상태 · 원격 명령 -----------------------------------
   // DB 기능 desktop_status_v1 (supabase/v2.36.9-desktop-player-1.2.2.sql) 이 있을 때만 동작한다. 브라우저 송출 TV에는 영향 없음.
-  let desktopLatestVersion=null,desktopManifestAt=0,desktopRefreshBusy=false;
+  let desktopLatestVersion=null,desktopManifestStatus=null,desktopManifestAt=0,desktopRefreshBusy=false;
   const desktopVerCmp=(a,b)=>{const pa=String(a||'').split('.').map(Number),pb=String(b||'').split('.').map(Number);for(let i=0;i<3;i++){const d=(pa[i]||0)-(pb[i]||0);if(d)return d;}return 0;};
   const desktopEnabled=()=>Array.isArray(dbInfo?.features)&&dbInfo.features.includes('desktop_status_v1');
   async function loadDesktopLatest(){
     if(Date.now()-desktopManifestAt<30*60*1000)return;
     desktopManifestAt=Date.now();
     try{
-      const r=await fetch(`/desktop-update/manifest.json?t=${Date.now()}`,{cache:'no-store'});if(!r.ok)return;
-      const doc=await r.json();const bytes=Uint8Array.from(atob(String(doc.payload||'')),c=>c.charCodeAt(0));
+      const r=await fetch(`/api/desktop-manifest?status=1&t=${Date.now()}`,{cache:'no-store'});if(!r.ok){desktopManifestStatus='unavailable';return;}
+      const doc=await r.json();if(doc.status==='not_published'){desktopLatestVersion=null;desktopManifestStatus='not_published';return;}desktopManifestStatus=null;const bytes=Uint8Array.from(atob(String(doc.payload||'')),c=>c.charCodeAt(0));
       const p=JSON.parse(new TextDecoder().decode(bytes));
       // 표시 전용(서명 검증은 각 플레이어가 한다)
       if(/^\d+\.\d+\.\d+$/.test(String(p?.version||'')))desktopLatestVersion=p.version;
@@ -528,6 +528,8 @@
       case 'unsupported':return {value:`자동 업데이트 불가${up.unsupported_reason||up.error?` · ${up.unsupported_reason||up.error}`:''}`,tone:'bad',needs};
       default:
         if(up.phase==='succeeded'&&up.local_only)return {value:'설치됨 · 인터넷 없이 로컬 재생 시험만 확인 (실제 송출 확인 필요)',tone:'warn',needs};
+        if(desktopManifestStatus==='not_published')return {value:'자동 업데이트 배포 준비 중',tone:'neutral',needs:false};
+        if(desktopManifestStatus==='unavailable')return {value:'업데이트 정보 확인 불가',tone:'neutral',needs:false};
         return needs?{value:`업데이트 필요 (최신 v${desktopLatestVersion})`,tone:'warn',needs}:{value:desktopLatestVersion?'최신 버전':'확인됨',tone:'good',needs};
     }
   }

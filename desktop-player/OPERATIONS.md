@@ -67,7 +67,7 @@
 
 ## 3. 새 버전 배포 (프로그램 자동 업데이트)
 
-게시 경로는 **하나**다. 설치파일은 태그로만 게시되고, 배포 범위 조정은 재빌드 없이 다시 서명만 한다.
+게시 경로는 **하나**다. 설치파일은 태그 또는 main 수동 실행에서 게시 선택 시에만 게시되고, 배포 범위 조정은 재빌드 없이 다시 서명만 한다.
 
 | 워크플로 | 언제 | 하는 일 |
 |---|---|---|
@@ -80,7 +80,7 @@
 1. `desktop-player/package.json`(+ lock), `build/installer.nsi`, `src/main.js` 머리말 버전을 올린다 (`node scripts/check-desktop-source.js` 가 일치 확인)
 2. main 에 병합해 `desktop-player` 테스트 통과 확인
 3. 시험 PC 에 수동 실행(Actions → desktop-player → Run workflow → Artifacts)으로 §7 점검
-4. `git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z`
+4. Actions → desktop-player → Run workflow → 자동 업데이트 게시 체크 → 실행 (배포 비율 0%, 태그 불필요). 태그 게시도 지원한다.
 
 게시 단계가 거부하는 경우: 태그 커밋이 main 에 없음 / 태그와 package.json 버전 불일치 / **이미 게시된 버전 이하** / R2 `desktop/X.Y.Z/` 에 파일이 이미 있음 / 테스트·Windows 빌드 실패.
 첫 게시 배포 비율은 `vars.DESKTOP_INITIAL_ROLLOUT` (기본 **0** = 아무 PC도 설치하지 않음). macOS 빌드가 실패하면 Windows 만 게시하고 Mac PC 는 현재 버전을 유지한다.

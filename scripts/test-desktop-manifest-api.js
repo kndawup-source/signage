@@ -15,10 +15,10 @@ global.fetch = async (url, opts = {}) => {
 };
 const handler = require('../api/desktop-manifest.js');
 
-function call(method = 'GET') {
+function call(method = 'GET', query = {}) {
   return new Promise((resolve) => {
     const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end(b) { resolve({ status: this.statusCode, headers: this.headers, body: b === undefined ? '' : String(b) }); } };
-    handler({ method, query: {}, headers: {} }, res);
+    handler({ method, query, headers: {} }, res);
   });
 }
 

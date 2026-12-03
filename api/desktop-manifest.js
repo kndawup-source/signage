@@ -28,7 +28,7 @@ module.exports = async (req, res) => {
       new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('R2_TIMEOUT')), TIMEOUT_MS); })
     ]);
     // 아직 게시 전: PC는 manifest_http_404 를 '자동 업데이트 미설정'으로 표시한다.
-    if (upstream.status === 404) return send(res, 404, '{"error":"MANIFEST_NOT_PUBLISHED"}');
+    if (upstream.status === 404) return req.query?.status === '1' ? send(res, 200, '{"status":"not_published"}') : send(res, 404, '{"error":"MANIFEST_NOT_PUBLISHED"}');
     if (!upstream.ok) return send(res, 502, JSON.stringify({ error: `R2_${upstream.status}` }));
     const buf = Buffer.from(await upstream.arrayBuffer());
     if (!buf.length || buf.length > MAX_BYTES) return send(res, 502, '{"error":"MANIFEST_SIZE_INVALID"}');
