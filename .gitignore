@@ -7,3 +7,7 @@ node_modules/
 *.log
 desktop-player/dist/
 desktop-player/out/
+# 업데이트 서명 비밀키는 저장소에 절대 넣지 않는다
+*.pem
+*.key
+desktop-player/test-results/
