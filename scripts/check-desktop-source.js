@@ -23,7 +23,9 @@ assert.equal(normalizeCondition(condition[1]),normalizeCondition(expected),'publ
 assert((/publish_update:\s*\n[\s\S]*?default: true/.test(release)) && release.includes('test "$GITHUB_SHA" = "$(git rev-parse origin/main)"'),'manual publish requires the default-on checkbox and latest main');
 assert(release.includes("github.event_name == 'workflow_dispatch' && '0' || vars.DESKTOP_INITIAL_ROLLOUT"),'manual publish must start at zero rollout');
 assert(release.includes('node desktop-player/build/release-guard.js'),'publish must refuse an already published or lower version');
-assert(release.includes('PREFIX="desktop/$V/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"') && release.includes('test -z "$EXISTING"'), 'unpublished upload retries must use new immutable paths');
+assert(release.includes('PREFIX="desktop/$V/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"') && release.includes('aws s3api list-objects-v2') && release.includes('test "$EXISTING" = 0'), 'unpublished upload retries must use new immutable paths');
+assert(release.includes('runs-on: macos-15'),'macOS runner must use supported macos-15');
+assert(release.includes('node scripts/check-update-publish-config.js'),'publish must verify signing key and download URL before uploading');
 const promote=fs.readFileSync(path.join(root,'.github/workflows/desktop-promote.yml'),'utf8');
 assert(promote.includes('node desktop-player/build/promote-manifest.js'),'promote must re-sign existing files without rebuilding');
 assert(!/npm run dist|electron-builder/.test(promote),'promote must never rebuild installers');

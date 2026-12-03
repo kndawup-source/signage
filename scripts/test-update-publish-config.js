@@ -1,0 +1,13 @@
+'use strict';
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const {validate} = require('./check-update-publish-config');
+const pair = crypto.generateKeyPairSync('ed25519');
+const other = crypto.generateKeyPairSync('ed25519');
+const pem = pair.privateKey.export({type:'pkcs8',format:'pem'});
+const trusted = [{public_key_pem:pair.publicKey.export({type:'spki',format:'pem'})}];
+assert.doesNotThrow(()=>validate(pem,'https://download.example.com',trusted));
+assert.throws(()=>validate(other.privateKey.export({type:'pkcs8',format:'pem'}),'https://download.example.com',trusted),/일치하지 않음/);
+assert.throws(()=>validate('invalid','https://download.example.com',trusted),/PEM/);
+for(const u of ['http://example.com','https://user:pass@example.com','https://example.com?key=x','https://example.com#x']) assert.throws(()=>validate(pem,u,trusted),/HTTPS/);
+console.log('Publish preflight: matching key, wrong key, invalid PEM and unsafe URL checks passed');
