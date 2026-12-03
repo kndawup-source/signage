@@ -249,7 +249,7 @@
   }
   function roomBroadcastReason(r){
     const g=state.groups.find(x=>x.id===r.group_id)||null;
-    const sp=roomSpace(r)||spaceContainingPoint(r.group_id,r.map_x_pct,r.map_y_pct);
+    const sp=resolvedMapSpace(r);
     const reason=String(sp?.content_reason||g?.signage_reason||'').trim();
     if(reason)return reason;
     const purpose=String(g?.signage_purpose||'').trim();
@@ -307,7 +307,7 @@
     });
   }
   function journeyMetaForRoom(r){
-    const sp=roomSpace(r)||spaceContainingPoint(r.group_id,r.map_x_pct,r.map_y_pct);
+    const sp=resolvedMapSpace(r);
     const g=state.groups.find(x=>x.id===r.group_id)||null;
     const roomReason=String(r?.display_note||'').trim();
     return journeyCopyForType(sp?.space_type||r?.room_mode||'other',{
@@ -321,12 +321,9 @@
   }
   function roomsForFloorSpace(sp){
     if(!sp)return [];
-    return state.rooms.filter(r=>{
-      if(r.group_id!==sp.group_id)return false;
-      if(r.floor_space_id)return r.floor_space_id===sp.id;
-      if(!roomMapPlaced(r))return false;
-      return spaceContainingPoint(sp.group_id,r.map_x_pct,r.map_y_pct)?.id===sp.id;
-    });
+    const group=state.groups.find(g=>g.id===sp.group_id);
+    const rooms=group?roomsForFloorGroup(group):state.rooms;
+    return rooms.filter(r=>resolvedMapSpace(r)?.id===sp.id);
   }
   function floorSpaceBroadcastStatus(sp){
     const rooms=roomsForFloorSpace(sp);
@@ -341,7 +338,7 @@
   // A TV marker only highlights that TV; it never switches to an unrelated detail card.
   function mapSelectionInspector({space=null,room=null}={}){
     // Both map markers render the same place. TV selection changes only the highlighted row.
-    const linkedSpace=space||(room?(roomSpace(room)||spaceContainingPoint(room.group_id,room.map_x_pct,room.map_y_pct)):null);
+    const linkedSpace=space||(room?(resolvedMapSpace(room)):null);
     const rooms=linkedSpace?roomsForFloorSpace(linkedSpace):(room?[room]:[]);
     if(room&&!rooms.some(r=>String(r.id)===String(room.id)))rooms.push(room);
     const group=state.groups.find(g=>g.id===(linkedSpace?.group_id||room?.group_id))||null;
@@ -378,7 +375,7 @@
     return `<div class="floor-room-focus floor-space-focus floor-map-unified-inspector space-simple-inspector" data-map-inspector-kind="place">
       <div class="space-simple-header"><div class="space-simple-heading"><small>${esc(location)}</small><div class="place-heading-line"><h3>${esc(heading)}</h3><span class="space-simple-heading-sub">TV ${rooms.length}대</span></div></div><div class="space-simple-header-end"><span class="space-simple-status status-${overall.key}">${esc(overall.label)}</span></div></div>
       <section class="space-simple-main" aria-label="등록 TV"><div class="space-simple-section-title">등록 TV</div><div class="space-simple-tv-list">${rows||'<div class="space-simple-empty">등록된 TV가 없습니다.</div>'}</div></section>
-      ${linkedSpace?`<div class="space-simple-actions"><button type="button" class="btn small" data-map-edit-space="${esc(linkedSpace.id)}">공간 편집</button><button type="button" class="btn small primary" data-map-add-tv="${esc(linkedSpace.id)}">+ TV 추가</button></div>`:''}<details class="space-simple-more"><summary>이 공간의 송출 목적</summary><p>${esc(reason)}</p></details>
+      ${linkedSpace?`${mapLinkMarkup(linkedSpace)}<div class="space-simple-actions"><button type="button" class="btn small" data-map-edit-space="${esc(linkedSpace.id)}">공간 편집</button><button type="button" class="btn small primary" data-map-add-tv="${esc(linkedSpace.id)}">+ TV 추가</button></div>`:''}<details class="space-simple-more"><summary>이 공간의 송출 목적</summary><p>${esc(reason)}</p></details>
     </div>`;
   }
   function staffFloorSpacePreviewHtml(sp){return mapSelectionInspector({space:sp});}
@@ -934,7 +931,7 @@
           <div class="floor-zone-inspector-empty"><div><b>도면에서 TV나 공간을 눌러주세요.</b></div><p>어떤 영상이 나오는지, 왜 나오는지 볼 수 있습니다.</p></div>
         </div>
       </div>`:`<div class="floor-plan-empty floor-plan-empty-action hospital-floor-empty"><b>등록된 도면이 없습니다.</b><p>도면 편집에서 이 층의 도면을 추가하세요.</p><button type="button" class="btn small" data-ops-layout-open>도면 등록</button></div>`}
-      ${unplaced.length?`<div class="building-plan-foot"><span>위치 미설정 ${unplaced.length}</span></div>`:''}
+      ${unplaced.length?`<div class="building-plan-foot"><span>위치 미설정 ${unplaced.length}대</span> ${unplaced.map(r=>`<button type="button" class="btn small" data-unplaced-open="${esc(r.id)}">${esc(r.name)} · 위치 지정</button>`).join('')}</div>`:''}
     </section>`;
   }
   // 상태 요약 칩: TV 수 + 0이 아닌 분류만 (정상 송출은 항상 표시)
@@ -981,7 +978,7 @@
             <span style="flex:1;min-width:170px;font-size:12px;color:var(--muted,#64748b);">TV 설정 변경 · ${roomMapPlaced(r)?'도면에 배치됨':'도면 미배치'} · ID ${esc(String(r.id).slice(0,8))}</span>
             <button type="button" class="btn small" data-tv-rename="${esc(r.id)}">이름 변경</button>
             ${roomMapPlaced(r)?`<button type="button" class="btn small" data-tv-unplace="${esc(r.id)}">위치 해제</button><button type="button" class="btn small danger-outline" disabled title="위치 해제 후 삭제할 수 있습니다">TV 삭제</button>`:`<button type="button" class="btn small danger-outline" data-tv-delete="${esc(r.id)}">TV 삭제</button>`}
-          </div>${controls}</div>
+          </div>${tvLocationMarkup(r)}${controls}</div>
       </details>`;
     }).join('')}</div></section>`;
   }
@@ -1333,7 +1330,51 @@
     return {applied,skipped};
   }
 
-  function roomSpace(room){return room?.floor_space_id?state.floorSpaces.find(x=>x.id===room.floor_space_id)||null:null;}
+  function roomSpace(room){
+    if(!room?.floor_space_id)return null;
+    const exact=state.floorSpaces.find(x=>x.id===room.floor_space_id);if(exact)return exact;
+    const raw=floorLookupSpaces.find(x=>x.id===room.floor_space_id);if(!raw)return null;
+    return state.floorSpaces.find(x=>x.group_id===raw.group_id&&String(x.name||'').trim().toLowerCase()===String(raw.name||'').trim().toLowerCase()&&(x.space_type||'other')===(raw.space_type||'other')&&['x_pct','y_pct','width_pct','height_pct'].every(k=>Number(x[k])===Number(raw[k])))||null;
+  }
+  function resolvedMapSpace(r){
+    const linked=roomSpace(r);if(linked)return linked;
+    if(!roomMapPlaced(r))return null;
+    return spaceContainingPoint(canonicalFloorGroupIdForRoom(r)||r.group_id,r.map_x_pct,r.map_y_pct);
+  }
+  function mapSpaceCandidates(sp){
+    const g=state.groups.find(x=>x.id===sp.group_id);if(!g)return [];
+    return roomsForFloorGroup(g).filter(r=>resolvedMapSpace(r)?.id!==sp.id||!roomMapPlaced(r));
+  }
+  function mapLinkMarkup(sp){
+    const candidates=mapSpaceCandidates(sp);if(!candidates.length)return '';
+    return `<div class="map-existing-link"><label>기존 TV 연결<select data-map-link-select="${esc(sp.id)}"><option value="">TV 선택</option>${candidates.map(r=>`<option value="${esc(r.id)}">${esc(r.name)} · ${roomMapPlaced(r)?'위치 변경':'위치 미설정'}</option>`).join('')}</select></label><button type="button" class="btn small" data-map-link-save="${esc(sp.id)}">이 공간에 연결</button></div>`;
+  }
+  function tvLocationMarkup(r){
+    const g=state.groups.find(x=>x.id===selectedFloorId)||state.groups.find(x=>x.id===canonicalFloorGroupIdForRoom(r));
+    const spaces=state.floorSpaces.filter(sp=>sp.group_id===g?.id);if(!spaces.length)return '';
+    return `<div class="map-existing-link"><label>도면 위치<select data-tv-space-select="${esc(r.id)}"><option value="">공간 선택</option>${spaces.map(sp=>`<option value="${esc(sp.id)}"${resolvedMapSpace(r)?.id===sp.id?' selected':''}>${esc(sp.name)}</option>`).join('')}</select></label><button type="button" class="btn small" data-tv-space-save="${esc(r.id)}">위치 저장</button></div>`;
+  }
+  async function linkExistingTv(roomId,spaceId,button){
+    const r=roomById(roomId),sp=state.floorSpaces.find(x=>x.id===spaceId);
+    if(busy||layoutDraft||layoutDraftSaving)return;
+    if(!r||!sp)return toast('TV와 공간을 선택하세요.','error');
+    const g=state.groups.find(x=>x.id===sp.group_id);
+    if(!g||!roomsForFloorGroup(g).some(x=>x.id===r.id))return toast('같은 층의 TV만 연결할 수 있습니다.','error');
+    // Changing group can change inherited schedules/playlists. Do not silently migrate it.
+    if(r.group_id!==sp.group_id)return toast('TV의 등록 그룹이 공간의 층 그룹과 다릅니다. 기존 송출 설정 보호를 위해 자동 이동하지 않았습니다. 배치 편집에서 확인하세요.','error');
+    const x=Number(sp.x_pct)+Number(sp.width_pct)/2,y=Number(sp.y_pct)+Number(sp.height_pct)/2;
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>100||y<0||y>100)return toast('공간 위치를 확인하세요.','error');
+    if(!confirm(`${r.name}의 도면 위치를 ${sp.name}(으)로 지정할까요? 기존 TV와 재생목록은 유지됩니다.`))return;
+    busy=true;layoutRevision++;button.disabled=true;
+    try{
+      const {error}=await db.rpc('staff_set_display_setup',{p_room:r.id,p_mode:displayControlMode(r),p_x:x,p_y:y,p_note:r.display_note??null,p_space:sp.id,p_group:r.group_id});
+      if(error)throw error;
+      layoutRevision++;Object.assign(r,{map_x_pct:x,map_y_pct:y,floor_space_id:sp.id});
+      renderPreservingUi(true);toast('기존 TV의 도면 위치를 저장했습니다.');
+      try{await load();}catch(e){toast('위치는 저장됐습니다. 최신 상태 확인을 위해 새로고침하세요.','error');}
+      qsa('.building-floor-plan-stage [data-floor-space]').find(el=>el.dataset.floorSpace===sp.id)?.click();
+    }catch(e){toast(e.message||'위치 저장 실패','error');}finally{busy=false;button.disabled=false;}
+  }
   function spaceContainingPoint(groupId,x,y){
     if(x===null||x===undefined||y===null||y===undefined)return null;
     const px=Number(x),py=Number(y);
@@ -2412,7 +2453,7 @@
       renderPreservingUi(false);
     };b.addEventListener('click',open);b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});});
     const floorStage=qs('.building-floor-plan-stage');
-    const setFloorFocus=(kind,id,contextSpaceId=null)=>{if(!floorStage)return;floorStage.classList.add('has-map-focus');floorStage.dataset.focusKind=kind;floorStage.dataset.focusId=id;qsa('[data-staff-floor-room]',floorStage).forEach(x=>{const active=kind==='display'&&x.dataset.staffFloorRoom===id;const room=state.rooms.find(r=>r.id===x.dataset.staffFloorRoom);const linkedSpace=room?roomSpace(room)||spaceContainingPoint(room.group_id,room.map_x_pct,room.map_y_pct):null;const context=(kind==='space'&&linkedSpace?.id===id)||(kind==='display'&&contextSpaceId&&linkedSpace?.id===contextSpaceId);x.classList.toggle('is-selected',active);x.classList.toggle('is-focus-context',!!context);});qsa('[data-floor-space]',floorStage).forEach(x=>{const active=kind==='space'&&x.dataset.floorSpace===id;const context=kind==='display'&&contextSpaceId&&x.dataset.floorSpace===contextSpaceId;x.classList.toggle('is-selected-space',active);x.classList.toggle('is-focus-context',!!context);});};
+    const setFloorFocus=(kind,id,contextSpaceId=null)=>{if(!floorStage)return;floorStage.classList.add('has-map-focus');floorStage.dataset.focusKind=kind;floorStage.dataset.focusId=id;qsa('[data-staff-floor-room]',floorStage).forEach(x=>{const active=kind==='display'&&x.dataset.staffFloorRoom===id;const room=state.rooms.find(r=>r.id===x.dataset.staffFloorRoom);const linkedSpace=room?resolvedMapSpace(room):null;const context=(kind==='space'&&linkedSpace?.id===id)||(kind==='display'&&contextSpaceId&&linkedSpace?.id===contextSpaceId);x.classList.toggle('is-selected',active);x.classList.toggle('is-focus-context',!!context);});qsa('[data-floor-space]',floorStage).forEach(x=>{const active=kind==='space'&&x.dataset.floorSpace===id;const context=kind==='display'&&contextSpaceId&&x.dataset.floorSpace===contextSpaceId;x.classList.toggle('is-selected-space',active);x.classList.toggle('is-focus-context',!!context);});};
     // Open exactly one editor from the TV card; retain unsaved-change guard.
     // TV card removal is an editor shortcut, not an immediate DB or R2 deletion.
     // The user must explicitly save the draft in the single playlist editor.
@@ -2475,6 +2516,8 @@
     }));
     qsa('.floor-ops-tv [data-staff-open-room-detail]').forEach(b=>b.addEventListener('click',()=>openInlineTvDetail(b.dataset.staffOpenRoomDetail)));
     // Inline display management: same TV card as the user's playback controls.
+    qsa('[data-unplaced-open]').forEach(b=>b.addEventListener('click',()=>openInlineTvDetail(b.dataset.unplacedOpen)));
+    qsa('[data-tv-space-save]').forEach(b=>b.addEventListener('click',()=>{const select=b.parentElement.querySelector('[data-tv-space-select]');void linkExistingTv(b.dataset.tvSpaceSave,select?.value,b);}));
     qsa('[data-tv-rename]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();void renameHospitalDisplay(b.dataset.tvRename);}));
     qsa('[data-tv-delete]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();void deleteHospitalDisplay(b.dataset.tvDelete);}));
     qsa('[data-tv-unplace]').forEach(b=>b.addEventListener('click',async e=>{
@@ -2486,8 +2529,10 @@
       catch(err){toast(err?.message||'위치 해제 중 오류가 발생했습니다.','error');b.disabled=false;}
     }));
 
-    qsa('[data-staff-floor-room]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const id=b.dataset.staffFloorRoom,r=state.rooms.find(x=>x.id===id),inspector=qs('[data-staff-floor-zone-inspector]');if(r&&inspector){qsa('[data-tv-id]').forEach(el=>el.toggleAttribute('data-map-linked',el.dataset.tvId===id));const linkedSpace=roomSpace(r)||spaceContainingPoint(r.group_id,r.map_x_pct,r.map_y_pct);setFloorFocus('display',id,linkedSpace?.id||null);syncMediaTargetFromMap(id);inspector.innerHTML=staffFloorRoomPreviewHtml(r);}}));
+    qsa('[data-staff-floor-room]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();const id=b.dataset.staffFloorRoom,r=state.rooms.find(x=>x.id===id),inspector=qs('[data-staff-floor-zone-inspector]');if(r&&inspector){qsa('[data-tv-id]').forEach(el=>el.toggleAttribute('data-map-linked',el.dataset.tvId===id));const linkedSpace=resolvedMapSpace(r);setFloorFocus('display',id,linkedSpace?.id||null);syncMediaTargetFromMap(id);inspector.innerHTML=staffFloorRoomPreviewHtml(r);}}));
     qs('[data-staff-floor-zone-inspector]')?.addEventListener('click',event=>{
+      const link=event.target.closest('[data-map-link-save]');
+      if(link){const select=link.parentElement.querySelector('[data-map-link-select]');void linkExistingTv(select?.value,link.dataset.mapLinkSave,link);return;}
       const edit=event.target.closest('[data-map-edit-space],[data-map-add-tv]');
       if(edit){const sp=state.floorSpaces.find(x=>x.id===(edit.dataset.mapEditSpace||edit.dataset.mapAddTv));if(!sp)return;layoutPanelOpen=true;selectedFloorId=spaceEditorGroupId=sp.group_id;layoutEditMode=edit.dataset.mapEditSpace?'space':'display';spaceRedrawId=edit.dataset.mapEditSpace?sp.id:null;layoutPlacementRoomId=null;renderPreservingUi(false);if(edit.dataset.mapAddTv){const name=prompt('추가할 TV 이름',sp.name+' TV');if(name?.trim())void addTvToSelectedSpace(sp,name.trim());}return;}
       const toggle=event.target.closest('[data-map-tv-toggle]');
