@@ -867,7 +867,7 @@
   }
 
   const careTypeLabel=(v)=>Catalog.label(catalogConfig(),'floor_types',v);
-  const floorNumber=(g)=>Number(g?.floor_number||String(g?.name||'').match(/(\d+)/)?.[1]||0);
+  const floorNumber=(g)=>SignageFloor.groupFloor(g)??0;
   function groupedRooms(){
     const groups=[...state.groups].sort((a,b)=>(Number(a.sort_order||0)-Number(b.sort_order||0))||(floorNumber(a)-floorNumber(b)));
     if(!groups.length){const map=new Map(),order=[];for(const r of state.rooms){const key=r.group_id||'ungrouped';if(!map.has(key)){map.set(key,{id:key,name:r.group_name||'미분류',rooms:[]});order.push(key);}map.get(key).rooms.push(r);}return order.map(k=>map.get(k));}
@@ -1126,8 +1126,14 @@
     requestAnimationFrame(()=>item.scrollIntoView({behavior:'smooth',block:'center'}));
     return true;
   }
+  function displayFloorGroups(groups=state.groups){
+    const byFloor=new Map();
+    // Prefer a canonical floor record over legacy numeric groups. No DB reassignment.
+    for(const g of groups){const n=SignageFloor.groupFloor(g);if(n===null)continue;const prev=byFloor.get(n);if(!prev||(g.kind==='floor'&&SignageFloor.number(g.floor_number)!==null&&!(prev.kind==='floor'&&SignageFloor.number(prev.floor_number)!==null)))byFloor.set(n,g);}
+    return [...byFloor.entries()].sort((a,b)=>b[0]-a[0]).map(([n,g])=>({...g,floor_number:n,rooms:dedupeFloorRooms(state.rooms.filter(r=>physicalFloorForRoom(r)===n),g)}));
+  }
   function staffBuildingOverview(groups){
-    const floors=groups.filter(g=>g.kind==='floor'&&Number(g.floor_number)>0).sort((a,b)=>Number(b.floor_number)-Number(a.floor_number));
+    const floors=displayFloorGroups(groups);
     const unassigned=unassignedFloorRooms();
     if(unassigned.length)floors.push({id:UNASSIGNED_FLOOR_ID,name:"층 미지정",rooms:unassigned});
     if(!floors.length)return `<section class="hospital-building-empty"><b>등록된 층이 없습니다.</b><p>층을 추가한 뒤 TV를 배치할 수 있습니다.</p>${layoutPanelOpen?`<div class="hospital-layout-setup">${structureSetupMarkup()}</div>`:'<button type="button" class="btn small" data-ops-layout-open>층 추가</button>'}</section>`;
@@ -1388,30 +1394,13 @@
   function displaySpaceOptions(spaces,room){return `<option value="">자동 · 점 위치 기준</option>${spaces.map(sp=>`<option value="${sp.id}" ${room?.floor_space_id===sp.id?'selected':''}>${esc(sp.name)}</option>`).join('')}`;}
   function floorSettingsLabel(group){const floor=Number(group?.floor_number);const floorLabel=Number.isFinite(floor)&&floor>0?`${floor}F`:'';const name=String(group?.name||'').trim();return floorLabel&&name?`${floorLabel} · ${name}`:(floorLabel||name||'층');}
   function physicalFloorForRoom(room){return SignageFloor.resolve(room,state.groups,[...state.floorSpaces,...floorLookupSpaces]);}
-  function displayLogicalKey(room,floor){
-    const name=String(room?.name||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('ko-KR');
-    return `${Number(floor)||physicalFloorForRoom(room)||0}|${name||room?.id||''}`;
-  }
-  function displayCandidateScore(room,group){
-    let score=0;
-    if(room?.group_id===group?.id)score+=8;
-    if(roomSpace(room)?.group_id===group?.id)score+=6;
-    if(room?.floor_space_id)score+=4;
-    if(roomMapPlaced(room))score+=4;
-    if(room?.last_seen_at)score+=1;
-    return score;
-  }
   function dedupeFloorRooms(list,group){
-    const floor=Number(group?.floor_number)||0,map=new Map();
-    for(const room of list){
-      const key=displayLogicalKey(room,floor),prev=map.get(key);
-      if(!prev||displayCandidateScore(room,group)>displayCandidateScore(prev,group))map.set(key,room);
-    }
-    return [...map.values()].sort(layoutRoomSort);
+    const byId=new Map();for(const room of list)if(room?.id&&!byId.has(room.id))byId.set(room.id,room);
+    return [...byId.values()].sort(layoutRoomSort);
   }
   function roomsForFloorGroup(group){
-    const floor=Number(group?.floor_number);
-    if(!Number.isFinite(floor)||floor<=0)return dedupeFloorRooms(state.rooms.filter(r=>r.group_id===group?.id||roomSpace(r)?.group_id===group?.id),group);
+    const floor=SignageFloor.groupFloor(group);
+    if(floor===null)return dedupeFloorRooms(state.rooms.filter(r=>r.group_id===group?.id||roomSpace(r)?.group_id===group?.id),group);
     const validGroupIds=new Set(state.groups.filter(g=>Number(g.floor_number)===floor).map(g=>g.id));
     validGroupIds.add(group.id);
     return dedupeFloorRooms(state.rooms.filter(r=>physicalFloorForRoom(r)===floor),group);
@@ -1684,19 +1673,12 @@
     const rooms=state.rooms.filter(r=>r&&r.id);
     // One navigation row per *physical floor*, not per care type / display group.
     // Legacy data can contain multiple groups on the same floor (e.g. general and orthodontics).
-    const rawFloors=state.groups.filter(g=>g.kind==='floor'&&Number(g.floor_number)>0);
-    const floorPool=rawFloors.length?rawFloors:state.groups.filter(g=>Number(g.floor_number)>0);
-    const floorByNumber=new Map();
-    for(const g of floorPool.sort((a,b)=>Number(b.floor_number)-Number(a.floor_number))){
-      const n=Number(g.floor_number);
-      if(!floorByNumber.has(n))floorByNumber.set(n,{...g,name:`${n}층`,rooms:[]});
-    }
-    const floorOptions=[...floorByNumber.values()].sort((a,b)=>Number(b.floor_number)-Number(a.floor_number));
-    for(const g of floorOptions)g.rooms=roomsForFloorGroup(g);
+    const floorOptions=displayFloorGroups();
+    const unassigned=unassignedFloorRooms();if(unassigned.length)floorOptions.push({id:UNASSIGNED_FLOOR_ID,name:'층 미지정',floor_number:null,rooms:unassigned});
     const target=mediaTargetInfo();
     const overviewGroup=state.groups.find(g=>String(g.id)===String(selectedFloorId));
-    const overviewFloor=floorOptions.find(g=>Number(g.floor_number)===Number(overviewGroup?.floor_number));
-    const activeTargetFloor=mediaTargetFloor||String(overviewFloor?.id||floorOptions.find(g=>g.rooms.some(r=>String(r.id)===String(target?.id)))?.id||'');
+    const overviewFloor=floorOptions.find(g=>g.id===selectedFloorId)||(overviewGroup?floorOptions.find(g=>g.floor_number===SignageFloor.groupFloor(overviewGroup)):null);
+    const activeTargetFloor=(floorOptions.some(g=>String(g.id)===mediaTargetFloor)?mediaTargetFloor:'')||String(overviewFloor?.id||floorOptions.find(g=>g.rooms.some(r=>String(r.id)===String(target?.id)))?.id||'');
     const activeGroup=floorOptions.find(g=>String(g.id)===String(activeTargetFloor));
     const floorRooms=activeGroup?.rooms||[];
     const sharedCount=mediaPlaylistSharingCount(mediaPlaylistId),sharedNotice=sharedCount>1?`<p class="media-shared-warning" id="mediaSharedWarning">TV ${sharedCount}대가 사용 중입니다. 저장하면 모두 변경됩니다.</p>`:'';
@@ -1705,8 +1687,8 @@
     // Restore the original building metaphor: floors in ONE vertical stack, highest first.
     // The selected floor controls the TV and playlist editor alongside it.
     const buildingFloors=floorOptions;
-    const floorsMarkup=`<section class="media-floor-first" aria-label="건물 층별 관리"><div class="media-floor-first-head"><div><h2>층별 관리</h2><p></p></div><span>전체 ${buildingFloors.length}개 층</span></div><div class="media-floor-cards" role="group" aria-label="건물 층별 목록">${buildingFloors.map(g=>{const live=g.rooms.filter(r=>roomDisplayStatus(r).key==='live').length;const chosen=String(g.id)===String(activeTargetFloor);const issue=g.rooms.length>0&&live<g.rooms.length;return `<button type="button" class="media-floor-card${chosen?' is-active':''}${issue?' has-issue':''}" data-media-floor-quick="${esc(g.id)}" aria-pressed="${chosen?'true':'false'}"><strong>${Number(g.floor_number)}층</strong><span class="media-floor-room-count">TV ${g.rooms.length}대</span><span class="media-floor-live">송출 ${live}대</span><i class="media-floor-status-dot${issue?' is-issue':live?' is-live':''}" aria-hidden="true"></i></button>`;}).join('')}</div></section>`;
-    const tvSelector=`<section class="media-target-picker"><div class="media-target-heading"><div><strong>${activeTargetFloor?'TV를 선택하세요':'건물에서 층을 선택하세요'}</strong><small></small></div><span class="media-target-current">${target?esc(target.name):'TV 선택 전'}</span></div><select id="mediaTargetFloor" class="media-target-floor-fallback" aria-label="관리할 층"><option value="">층 선택</option>${buildingFloors.map(g=>`<option value="${esc(g.id)}" ${String(g.id)===String(activeTargetFloor)?'selected':''}>${Number(g.floor_number)}층 · ${g.rooms.length}대</option>`).join('')}</select><div id="mediaLinkedTarget" class="media-linked-target" role="status">${target?`영상 편집 대상: ${esc(target.name)}`:'TV 선택 전'}</div><div class="media-target-fields media-target-room-only"><label>TV<select id="mediaTargetRoom" ${activeTargetFloor?'':'disabled'}><option value="">TV 선택</option>${floorRooms.map(r=>`<option value="${esc(r.id)}" ${String(r.id)===mediaTargetRoom?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label></div>${target?`<p class="media-target-detail">현재 편성: <b>${esc(playlistById(mediaPlaylistId)?.name||'연결된 재생목록 없음')}</b> · ${esc(roomDisplayStatus(target).label||'상태 확인 중')}</p>`:''}</section>`;
+    const floorsMarkup=`<section class="media-floor-first" aria-label="건물 층별 관리"><div class="media-floor-first-head"><div><h2>층별 관리</h2><p></p></div><span>전체 ${buildingFloors.length}개 층</span></div><div class="media-floor-cards" role="group" aria-label="건물 층별 목록">${buildingFloors.map(g=>{const live=g.rooms.filter(r=>roomDisplayStatus(r).key==='live').length;const chosen=String(g.id)===String(activeTargetFloor);const issue=g.rooms.length>0&&live<g.rooms.length;return `<button type="button" class="media-floor-card${chosen?' is-active':''}${issue?' has-issue':''}" data-media-floor-quick="${esc(g.id)}" aria-pressed="${chosen?'true':'false'}"><strong>${g.id===UNASSIGNED_FLOOR_ID?'층 미지정':Number(g.floor_number)+'층'}</strong><span class="media-floor-room-count">TV ${g.rooms.length}대</span><span class="media-floor-live">송출 ${live}대</span><i class="media-floor-status-dot${issue?' is-issue':live?' is-live':''}" aria-hidden="true"></i></button>`;}).join('')}</div></section>`;
+    const tvSelector=`<section class="media-target-picker"><div class="media-target-heading"><div><strong>${activeTargetFloor?'TV를 선택하세요':'건물에서 층을 선택하세요'}</strong><small></small></div><span class="media-target-current">${target?esc(target.name):'TV 선택 전'}</span></div><select id="mediaTargetFloor" class="media-target-floor-fallback" aria-label="관리할 층"><option value="">층 선택</option>${buildingFloors.map(g=>`<option value="${esc(g.id)}" ${String(g.id)===String(activeTargetFloor)?'selected':''}>${g.id===UNASSIGNED_FLOOR_ID?'층 미지정':Number(g.floor_number)+'층'} · ${g.rooms.length}대</option>`).join('')}</select><div id="mediaLinkedTarget" class="media-linked-target" role="status">${target?`영상 편집 대상: ${esc(target.name)}`:'TV 선택 전'}</div><div class="media-target-fields media-target-room-only"><label>TV<select id="mediaTargetRoom" ${activeTargetFloor?'':'disabled'}><option value="">TV 선택</option>${floorRooms.map(r=>`<option value="${esc(r.id)}" ${String(r.id)===mediaTargetRoom?'selected':''}>${esc(r.name)}</option>`).join('')}</select></label></div>${target?`<p class="media-target-detail">현재 편성: <b>${esc(playlistById(mediaPlaylistId)?.name||'연결된 재생목록 없음')}</b> · ${esc(roomDisplayStatus(target).label||'상태 확인 중')}</p>`:''}</section>`;
     const targetSelector=`<div class="media-building-layout media-building-layout-secondary"><div class="media-building-detail">${tvSelector}</div></div>`;
 
     const bulkOwn=own.filter(p=>p.site_id!=null&&String(p.site_id)===String(targetSiteId));
@@ -2452,10 +2434,11 @@
       const id=b.dataset.staffSelectFloor;
       if(id===UNASSIGNED_FLOOR_ID){
         if(layoutDraft||layoutDraftSaving){toast('배치 변경을 먼저 저장하거나 취소해 주세요.','error');return;}
-        selectedFloorId=id;layoutPanelOpen=false;spaceEditorGroupId=null;renderPreservingUi(false);return;
+        if(mediaDirty&&mediaTargetFloor!==id&&!confirm('저장되지 않은 영상 편성을 버리고 층을 변경할까요?'))return;
+        selectedFloorId=id;layoutPanelOpen=false;spaceEditorGroupId=null;if(mediaTargetFloor!==id){mediaTargetFloor=id;mediaSelectTarget('');}renderPreservingUi(false);return;
       }
       const selectedGroup=state.groups.find(g=>String(g.id)===String(id));
-      const physicalFloor=Number(selectedGroup?.floor_number||0);
+      const physicalFloor=SignageFloor.groupFloor(selectedGroup);
       const matchingFloor=state.groups.find(g=>g.kind==='floor'&&Number(g.floor_number)===physicalFloor)||selectedGroup;
       const nextMediaFloor=String(matchingFloor?.id||'');
       if(mediaDirty&&nextMediaFloor!==mediaTargetFloor&&!confirm('저장되지 않은 영상 편성을 버리고 층을 변경할까요?'))return;
@@ -2704,12 +2687,12 @@
     qsa('[data-ops-video]').forEach(el=>{const r=roomById(el.dataset.opsVideo);if(r)el.textContent=displayControlMode(r)==='manual'?'현장 수동 운영':(currentVideoTitle(r));});
     state.rooms.forEach(repaintPlayerDiagnostics);
     qsa('[data-ops-reason]').forEach(el=>{const r=roomById(el.dataset.opsReason);if(r)el.textContent=roomIssueReason(r)||' ';});
-    const floorGroups=new Map(groupedRooms().map(g=>[String(g.id),g]));
+    const floorGroups=new Map(displayFloorGroups().map(g=>[String(g.id),g]));
     floorGroups.set(UNASSIGNED_FLOOR_ID,{rooms:unassignedFloorRooms()});
     const ungroupedRooms=state.rooms.filter(r=>!r.group_id);
     if(ungroupedRooms.length&&!floorGroups.has('ungrouped'))floorGroups.set('ungrouped',{rooms:ungroupedRooms});
     qsa('[data-ops-floor-status]').forEach(el=>{const group=floorGroups.get(String(el.dataset.opsFloorStatus));if(!group)return;const rs=group.rooms;const dots=floorStatusDots(rs);if(el.dataset.floorDotsMarkup!==dots){el.innerHTML=dots;el.dataset.floorDotsMarkup=dots;}el.closest('.hospital-floor-row')?.classList.toggle('has-issue',rs.some(r=>tvCat(r)==='issue'));});
-    qsa('[data-floor-stats]').forEach(el=>{const g=state.groups.find(x=>x.id===el.dataset.floorStats);if(g)el.innerHTML=tvCountChips(tvCounts(state.rooms.filter(r=>r.group_id===g.id)));});
+    qsa('[data-floor-stats]').forEach(el=>{const g=state.groups.find(x=>x.id===el.dataset.floorStats);if(g)el.innerHTML=tvCountChips(tvCounts(roomsForFloorGroup(g)));});
     groupedRooms().forEach(g=>paintStaffGroup(g));
     /* 도면 공간 색도 같은 5초 주기로 다시 칠한다 */
     qsa('.building-floor-plan-stage .floor-space-overlay[data-floor-space]:not(.is-editable)').forEach(el=>{const sp=state.floorSpaces.find(x=>x.id===el.dataset.floorSpace);if(!sp)return;const st=floorSpaceBroadcastStatus(sp);['live','standby','unpaired','issue','manual','empty'].forEach(k=>el.classList.toggle(`status-${k}`,st.key===k));const t=`${sp.name} · ${st.label}`;if(el.title!==t){el.title=t;el.setAttribute('aria-label',t);}});

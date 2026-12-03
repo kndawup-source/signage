@@ -6,7 +6,7 @@ const body=name=>{const m=sql.match(new RegExp('CREATE OR REPLACE FUNCTION publi
 // v2.36.9 본 마이그레이션 뒤에는 추가 전용 설치형 플레이어 마이그레이션(1.2.2 → 1.2.3 순서)만 올 수 있다.
 const desktopSql=fs.readFileSync('supabase/v2.36.9-desktop-player-1.2.2.sql','utf8');
 const desktop123Sql=fs.readFileSync('supabase/v2.36.9-desktop-player-1.2.3.sql','utf8');
-assert(schema.endsWith(sql+desktopSql+desktop123Sql+fs.readFileSync('supabase/v2.36.9-desktop-player-1.2.4.sql','utf8')+fs.readFileSync('supabase/v2.36.9-desktop-player-1.2.7.sql','utf8')));
+assert(schema.endsWith(sql+desktopSql+desktop123Sql+fs.readFileSync('supabase/v2.36.9-desktop-player-1.2.4.sql','utf8')+fs.readFileSync('supabase/v2.36.9-desktop-player-1.2.7.sql','utf8')+fs.readFileSync('supabase/v2.36.9-audio-control.sql','utf8')+fs.readFileSync('supabase/v2.36.9-stability-1.2.9.sql','utf8')));
 assert.doesNotMatch(sql,/LOCK TABLE/i);
 assert.match(body('video_delete_lock_targets'),/video-delete-site:/);
 assert.match(body('video_delete_lock_targets'),/SELECT DISTINCT unnest\(p_ids\) ORDER BY 1/);

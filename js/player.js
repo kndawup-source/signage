@@ -43,7 +43,7 @@
   const UPDATE_MISMATCH_RETRY_MS=60*60*1000;
   const {blockedReleaseVersion,blockedReleaseAt}=(()=>{try{const q=new URL(location.href).searchParams,v=q.get('_player_release'),at=Number(q.get('_reload'))||0;return v&&/^\d+\.\d+\.\d+$/.test(v)?{blockedReleaseVersion:v,blockedReleaseAt:at}:{blockedReleaseVersion:null,blockedReleaseAt:0};}catch(_){return {blockedReleaseVersion:null,blockedReleaseAt:0};}})();
 
-  const revokedKey=`clinic-signage:revoked:${key||'none'}`;
+  const revokedKey=`clinic-signage:confirmed-revoked:${key||'none'}`;
   let credentialRevoked=false;
   try{credentialRevoked=localStorage.getItem(revokedKey)==='1';}catch(_){}
   const pauseStorageKey=`clinic-signage:admin-pause:${key||'none'}`;
@@ -1327,7 +1327,11 @@
       if(error&&stateRpc!=='player_get_state'&&Signage.isMissingFunction(error)){stateRpc='player_get_state';({data,error}=await db.rpc(stateRpc,{p_key:key}));}
       if(error)throw error;
       if(fromPoll)consecutivePollFailures=0;
-      if(data===null){stopRevokedPlayer();return;}
+      if(data===null){
+        const confirmation=await db.rpc('player_key_revocation_status',{p_key:key});
+        if(!confirmation.error&&confirmation.data?.status==='revoked'){stopRevokedPlayer();return;}
+        throw new Error('TV 상태 미확인 · 연결 유지 및 재시도');
+      }
       if(!data)return;
       rememberRoomPause(data);
       updateServerClock(data.server_time,requestStarted,Date.now());

@@ -1,15 +1,14 @@
 (() => {
   "use strict";
 
-  // Pinned Supabase JS build.
-  // - Vercel / HTTPS: jsDelivr pinned build
-  // - Internal media server / HTTP: locally cached /vendor/supabase.js
+  // (레거시) 현재 화면들은 js/boot.js가 Supabase를 불러온다. 이 파일은 예전 페이지 호환용으로만 남겨 둔다.
+  // Pinned Supabase JS build + SRI. 해시는 npm 원본 dist/umd/supabase.js 기준.
   const VERSION = "2.118.0";
-  const src = `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@${VERSION}/dist/umd/supabase.js`;
+  const INTEGRITY = "sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK";
+  const src = location.protocol === "https:"
+    ? `/vendor/supabase-js-${VERSION}.umd.js`
+    : `https://cdn.jsdelivr.net/npm/@supabase/supabase-js@${VERSION}/dist/umd/supabase.js`;
 
   // NOTE: this file is external JS, so a plain closing tag is safe here.
-  // The previous `<\\/script>` produced a literal "<\/script>" that the HTML parser
-  // does not treat as an end tag, so the following <script src="/js/config.js"> was
-  // swallowed as text and config.js never executed.
-  document.write(`<script src="${src}" crossorigin="anonymous"></` + `script>`);
+  document.write(`<script src="${src}" integrity="${INTEGRITY}" crossorigin="anonymous"></` + `script>`);
 })();

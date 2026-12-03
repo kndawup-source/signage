@@ -3,7 +3,7 @@
   const root=document.getElementById('playerRoot');
   const key=new URLSearchParams(location.search).get('key');
   if(!root||!key)return;
-  const revokedKey=`clinic-signage:revoked:${key}`;
+  const revokedKey=`clinic-signage:confirmed-revoked:${key}`;
   try{if(localStorage.getItem(revokedKey)==='1')return;}catch(_){}
   const pauseStorageKey=`clinic-signage:admin-pause:${key}`;
   const preview=new URLSearchParams(location.search).get('preview')==='1';
@@ -56,10 +56,14 @@
   if(!cfg?.supabaseUrl||!cfg?.supabaseAnonKey)return;
   fetch(`${String(cfg.supabaseUrl).replace(/\/+$/,'')}/rest/v1/rpc/player_get_state_lite`,{
     method:'POST',cache:'no-store',headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`,'Content-Type':'application/json'},body:JSON.stringify({p_key:key})
-  }).then(r=>r.ok?r.json():Promise.reject(new Error(`state_http_${r.status}`))).then(state=>{
+  }).then(r=>r.ok?r.json():Promise.reject(new Error(`state_http_${r.status}`))).then(async state=>{
     if(state===null){
+      const check=await fetch(`${String(cfg.supabaseUrl).replace(/\/+$/,'')}/rest/v1/rpc/player_key_revocation_status`,{
+        method:'POST',cache:'no-store',headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`,'Content-Type':'application/json'},body:JSON.stringify({p_key:key})
+      });
+      if(!check.ok||(await check.json())?.status!=='revoked')return;
       if(!window.__CLINIC_SIGNAGE_PLAYER_ACTIVE__){
-        try{localStorage.setItem(revokedKey,'1');[savedKey,`clinic-signage:offline-ready:${key}`,`clinic-signage:offline-cache-meta:${key}`].forEach(k=>localStorage.removeItem(k));}catch(_){}
+        if(!preview)try{localStorage.setItem(revokedKey,'1');[savedKey,`clinic-signage:offline-ready:${key}`,`clinic-signage:offline-cache-meta:${key}`].forEach(k=>localStorage.removeItem(k));}catch(_){}
         root.querySelectorAll('video').forEach(el=>{try{el.pause();el.removeAttribute('src');el.load();}catch(_){}});
         root.innerHTML='<div class="player-message">기기 연결이 해제되었습니다.</div>';
       }
