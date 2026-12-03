@@ -12,7 +12,14 @@ assert(!fs.existsSync(path.join(root,'.github/workflows/windows-installer.yml'))
 const release=fs.readFileSync(path.join(root,'.github/workflows/desktop-player.yml'),'utf8');
 assert(release.includes('working-directory: desktop-player'));
 assert(release.includes('needs: [test, build-windows, build-macos]')&&release.includes("needs.test.result == 'success' && needs.build-windows.result == 'success'"),'publish must wait for all tests and a successful Windows build');
-assert(release.includes("(startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_update == true)) && needs.test"),'publish only from desktop-v tags or explicitly requested main workflow');
+// Inspect the actual publish job condition, not an incidental substring/comment.
+const publishJob=release.match(/^  publish:\s*\n([\s\S]*?)(?=^  [\w-]+:\s*$|(?![\s\S]))/m);
+assert(publishJob,'publish job missing');
+const condition=publishJob[1].match(/^    if:\s*(.+)$/m);
+assert(condition,'publish condition missing');
+const expected="always() && (startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_update == true)) && needs.test.result == 'success' && needs.build-windows.result == 'success'";
+const normalizeCondition=s=>s.trim().replace(/^\$\{\{\s*/, '').replace(/\s*\}\}$/, '').replace(/\s+/g,'');
+assert.equal(normalizeCondition(condition[1]),normalizeCondition(expected),'publish only from desktop-v tags or explicitly requested main workflow; upload desktop-player.yml and check-desktop-source.js together');
 assert(release.includes('default: false') && release.includes('test "$GITHUB_SHA" = "$(git rev-parse origin/main)"'),'manual publish requires explicit opt-in and latest main');
 assert(release.includes("github.event_name == 'workflow_dispatch' && '0' || vars.DESKTOP_INITIAL_ROLLOUT"),'manual publish must start at zero rollout');
 assert(release.includes('node desktop-player/build/release-guard.js'),'publish must refuse an already published or lower version');
