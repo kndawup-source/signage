@@ -16,7 +16,6 @@
 #   vars.DESKTOP_MANIFEST_URL (선택)            웹 매니페스트 주소. 기본 https://signage-lake.vercel.app/desktop-update/manifest.json
 #   vars.DESKTOP_INITIAL_ROLLOUT (선택)         첫 게시 배포 비율. 기본 0
 #   vars.DESKTOP_TEST_SITES (선택)              첫 게시 대상 병원 ID 목록(쉼표)
-#   secrets.CSC_LINK / CSC_KEY_PASSWORD / APPLE_* (선택) macOS 서명·공증
 # 승인 절차가 필요하면 Settings → Environments → desktop-release 에 Required reviewers 를 지정한다.
 name: desktop-player
 
@@ -115,38 +114,9 @@ jobs:
           path: desktop-player/dist/ClinicSignageSetup-*.exe
           if-no-files-found: error
 
-  build-macos:
-    needs: test
-    if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
-    runs-on: macos-15
-    timeout-minutes: 40
-    env:
-      CSC_LINK: ${{ secrets.CSC_LINK }}
-      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - name: 인증서가 없으면 자동 서명 검색 끄기 (afterPack 훅이 ad-hoc 서명)
-        if: env.CSC_LINK == ''
-        run: echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
-      - working-directory: desktop-player
-        run: npm ci && npm run dist:mac
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: |
-            desktop-player/dist/ClinicSignagePlayer-*-mac-*.zip
-            desktop-player/dist/ClinicSignagePlayer-*-mac-*.dmg
-          if-no-files-found: error
-
   publish:
-    # Windows 빌드와 전체 테스트가 성공해야만 게시. macOS 빌드가 실패해도 Windows 는 게시하고
-    # 매니페스트에서 Mac 파일만 빠진다 (Mac PC 는 no_file_for_platform → 현재 버전 유지).
-    needs: [test, build-windows, build-macos]
+    # Windows 전용: 전체 테스트와 Windows 빌드 성공 후에만 게시.
+    needs: [test, build-windows]
     if: always() && (startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_update == true)) && needs.test.result == 'success' && needs.build-windows.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -224,17 +194,13 @@ jobs:
           set -euo pipefail
           BASE="${PUBLIC_BASE%/}/$PREFIX"
           args=(--win "artifacts/ClinicSignageSetup-$VERSION.exe")
-          for arch in arm64 x64; do
-            f="artifacts/ClinicSignagePlayer-$VERSION-mac-$arch.zip"
-            if [ -f "$f" ]; then args+=("--mac-$arch" "$f"); else echo "::warning::macOS $arch 파일 없음 — 매니페스트에서 제외"; fi
-          done
           if [ -n "$TEST_SITES" ]; then args+=(--sites "$TEST_SITES"); fi
           node desktop-player/build/make-update-manifest.js --version "$VERSION" --base-url "$BASE" "${args[@]}" \
             --rollout "$INITIAL_ROLLOUT" --sequence "$SEQUENCE" --out artifacts/manifest.json
       - name: 설치파일 업로드 후 공개 주소에서 받아 대조
         run: |
           set -euo pipefail
-          for f in artifacts/ClinicSignageSetup-$VERSION.exe artifacts/ClinicSignagePlayer-$VERSION-mac-*.zip; do
+          for f in artifacts/ClinicSignageSetup-$VERSION.exe; do
             [ -f "$f" ] || continue
             n=$(basename "$f")
             aws s3 cp "$f" "s3://$R2_BUCKET_NAME/$PREFIX/$n" --endpoint-url "$R2_ENDPOINT" --cache-control "public, max-age=31536000, immutable"
@@ -265,4 +231,4 @@ jobs:
           set -euo pipefail
           gh release create "$GITHUB_REF_NAME" --title "Clinic Signage Player $VERSION" \
             --notes "release_sequence $SEQUENCE · 첫 배포 비율 ${INITIAL_ROLLOUT}% · 설치파일 ${PUBLIC_BASE%/}/$PREFIX/" \
-            artifacts/manifest.json artifacts/ClinicSignageSetup-$VERSION.exe $(ls artifacts/ClinicSignagePlayer-$VERSION-mac-* 2>/dev/null || true)
+            artifacts/manifest.json artifacts/ClinicSignageSetup-$VERSION.exe
