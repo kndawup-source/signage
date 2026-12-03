@@ -185,7 +185,7 @@
 
   function renderSiteSummary(site){
     const stats=siteStats(site),isActive=site.active!==false,floors=floorRows(site);
-    const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
+    const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.map(r=>esc(r.name||'TV')).join(' · ')}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
     return `<aside class="superadmin-site-summary">
       <div class="sa-detail-status"><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span></div>
       ${stats.issues&&isActive?`<div class="superadmin-attention has-issue"><b>${esc(issueHeadline(stats))}</b></div>`:''}

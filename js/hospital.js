@@ -887,6 +887,8 @@
       return `<span class="floor-dot floor-dot-${status.cat}" title="${esc(label)}" aria-label="${esc(label)}" data-floor-dot-room="${esc(r.id)}"></span>`;
     }).join('');
   }
+  const UNASSIGNED_FLOOR_ID='__unassigned_floor__';
+  function unassignedFloorRooms(){return state.rooms.filter(r=>physicalFloorForRoom(r)===null);}
   function staffBuildingFloor(g){
     const n=floorNumber(g),shortName=floorPurposeLabel(g);
     const rooms=g.rooms||state.rooms.filter(r=>r.group_id===g.id);
@@ -894,7 +896,7 @@
     const hasPlaybackIssue=rooms.some(r=>tvCat(r)==='issue');
     const cls=`hospital-floor-row${selectedFloorId===g.id?' is-selected':''}${hasPlaybackIssue?' has-issue':''}`;
     return `<button type="button" class="${cls}" data-staff-select-floor="${esc(g.id)}" aria-pressed="${selectedFloorId===g.id?'true':'false'}">
-      <span class="hospital-floor-number">${n}F</span>
+      <span class="hospital-floor-number">${g.id===UNASSIGNED_FLOOR_ID?"—":`${n}F`}</span>
       <span class="hospital-floor-name" title="${esc(shortName)}">${esc(shortName)}<small>${rooms.length}대</small><span class="floor-ops-floor-state" data-ops-floor-status="${esc(g.id)}">${floorStatusDots(rooms)}</span></span>
       <span class="hospital-floor-chevron" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg></span>
     </button>`;
@@ -949,7 +951,7 @@
     const rooms=hospitalStatusMatches(statusViewFilter).sort((a,b)=>roomProblemRank(a)-roomProblemRank(b));
     const rows=rooms.map(r=>{
       const group=state.groups.find(g=>g.id===r.group_id);
-      const place=group?`${floorNumber(group)}층`:'층 미지정';
+      const floor=physicalFloorForRoom(r);const place=floor===null?'층 미지정':`${floor}층`;
       const status=roomDisplayStatus(r);
       return `<button type="button" class="hospital-status-result" data-status-open-room="${esc(r.id)}" aria-label="${esc(place)} ${esc(r.name)} 상세보기"><span class="status-result-main"><b>${esc(r.name)}</b><small>${esc(place)} · ${esc(status.cat==='live'?status.label:roomIssueReason(r)||status.label)}</small></span><span aria-hidden="true">›</span></button>`;
     }).join('');
@@ -963,16 +965,16 @@
     ).join('')}</div>${hospitalStatusFilterMarkup()}`;
   }
   let floorBulkBusy=false;
-  function floorQuickTvList(rooms){
+  function floorQuickTvList(rooms,unassigned=false){
     rooms=[...rooms].sort(layoutRoomSort);
     if(!rooms.length)return '<div class="floor-ops-empty">이 층에는 등록된 TV가 없습니다. 설정에서 TV를 추가하세요.</div>';
-    return `<section class="floor-ops-tv-section"><div class="floor-ops-tv-heading"><h3>이 층의 TV</h3><small>≡ 손잡이를 끌어 순서 변경</small></div><div class="floor-tv-tools"><input type="search" id="floorTvSearch" placeholder="TV 이름 검색" aria-label="TV 검색"><select id="floorTvFilter" aria-label="상태 필터"><option value="">전체 상태</option>${TV_CAT_ORDER.map(c=>`<option value="${c}">${TV_CAT_LABEL[c]}</option>`).join('')}</select><label><input type="checkbox" id="floorTvSelectAll"> 전체 선택</label><select id="floorTvBulkPlaylist" aria-label="재생목록"><option value="">재생목록 선택</option>${state.playlists.filter(p=>p.active!==false&&(p.site_id==null||p.site_id===targetSiteId)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small" type="button" id="floorTvApply">일괄 적용</button><button class="btn small" type="button" id="floorTvReload">선택 TV 새로고침</button>${dbFeature('desktop_control_v1')?'<button class="btn small" id="floorTvPause">선택 TV 일시정지</button><button class="btn small" id="floorTvResume">선택 TV 재개</button>':''}${dbFeature('audio_control_v1')?'<button type="button" class="btn small" id="floorTvMute">선택 TV 음소거</button><button type="button" class="btn small" id="floorTvUnmute">선택 TV 음소거 해제</button>':''}</div><div class="floor-ops-tv-grid" data-tv-sort-list>${rooms.map(r=>{
+    return `<section class="floor-ops-tv-section"><div class="floor-ops-tv-heading"><h3>${unassigned?"층 미지정 TV":"이 층의 TV"}</h3>${unassigned?"<small>층을 지정하지 않아도 송출을 관리할 수 있습니다.</small>":"<small>≡ 손잡이를 끌어 순서 변경</small>"}</div><div class="floor-tv-tools"><input type="search" id="floorTvSearch" placeholder="TV 이름 검색" aria-label="TV 검색"><select id="floorTvFilter" aria-label="상태 필터"><option value="">전체 상태</option>${TV_CAT_ORDER.map(c=>`<option value="${c}">${TV_CAT_LABEL[c]}</option>`).join('')}</select><label><input type="checkbox" id="floorTvSelectAll"> 전체 선택</label><select id="floorTvBulkPlaylist" aria-label="재생목록"><option value="">재생목록 선택</option>${state.playlists.filter(p=>p.active!==false&&(p.site_id==null||p.site_id===targetSiteId)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small" type="button" id="floorTvApply">일괄 적용</button><button class="btn small" type="button" id="floorTvReload">선택 TV 새로고침</button>${dbFeature('desktop_control_v1')?'<button class="btn small" id="floorTvPause">선택 TV 일시정지</button><button class="btn small" id="floorTvResume">선택 TV 재개</button>':''}${dbFeature('audio_control_v1')?'<button type="button" class="btn small" id="floorTvMute">선택 TV 음소거</button><button type="button" class="btn small" id="floorTvUnmute">선택 TV 음소거 해제</button>':''}</div><div class="floor-ops-tv-grid" ${unassigned?"":"data-tv-sort-list"}>${rooms.map(r=>{
       const st=roomDisplayStatus(r),current=currentVideoForRoom(r),manual=displayControlMode(r)==='manual';
       // Existing roomCard is reused in-place, so video ordering and save handlers
       // are not duplicated or reimplemented. Its summary is visually hidden here.
       const controls=roomCard(r).replace('<details class="monitor-room ', '<details open class="monitor-room ');
       return `<details class="floor-ops-tv status-${st.key} cat-${st.cat}" data-tv-id="${esc(r.id)}">
-        <summary class="floor-ops-tv-summary"><input type="checkbox" data-floor-tv-select="${esc(r.id)}" aria-label="${esc(r.name)} 선택"><button type="button" class="floor-tv-drag-handle" data-tv-drag-handle aria-label="${esc(r.name)} 순서 이동. 방향키 위아래로도 이동 가능" title="끌어서 TV 순서 변경" draggable="false">⠿</button><span class="floor-ops-tv-main"><b>${esc(r.name)}</b><span class="floor-ops-video" data-ops-video="${esc(r.id)}">${esc(manual?'현장 수동 운영':currentVideoTitle(r))}</span></span><span class="floor-ops-state status-${st.key} cat-${st.cat}" data-ops-state="${esc(r.id)}" title="${esc(visibleTvStatus(st))}">${tvBadgeHtml(st)}</span><span class="floor-ops-expand" aria-hidden="true">⌄</span></summary>
+        <summary class="floor-ops-tv-summary"><input type="checkbox" data-floor-tv-select="${esc(r.id)}" aria-label="${esc(r.name)} 선택">${unassigned?'<span aria-hidden="true"></span>':`<button type="button" class="floor-tv-drag-handle" data-tv-drag-handle aria-label="${esc(r.name)} 순서 이동. 방향키 위아래로도 이동 가능" title="끌어서 TV 순서 변경" draggable="false">⠿</button>`}<span class="floor-ops-tv-main"><b>${esc(r.name)}</b><span class="floor-ops-video" data-ops-video="${esc(r.id)}">${esc(manual?'현장 수동 운영':currentVideoTitle(r))}</span></span><span class="floor-ops-state status-${st.key} cat-${st.cat}" data-ops-state="${esc(r.id)}" title="${esc(visibleTvStatus(st))}">${tvBadgeHtml(st)}</span><span class="floor-ops-expand" aria-hidden="true">⌄</span></summary>
         <div class="floor-ops-tv-expanded"><p class="floor-ops-reason" data-ops-reason="${esc(r.id)}">${esc(roomIssueReason(r)||' ')}</p>
           <div class="floor-tv-manage-actions" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;margin:4px 0 12px;background:var(--panel,#f7f8fb);border:1px solid var(--line,#e5e7eb);border-radius:12px;">
             <span style="flex:1;min-width:170px;font-size:12px;color:var(--muted,#64748b);">TV 설정 변경 · ${roomMapPlaced(r)?'도면에 배치됨':'도면 미배치'} · ID ${esc(String(r.id).slice(0,8))}</span>
@@ -1126,16 +1128,19 @@
   }
   function staffBuildingOverview(groups){
     const floors=groups.filter(g=>g.kind==='floor'&&Number(g.floor_number)>0).sort((a,b)=>Number(b.floor_number)-Number(a.floor_number));
+    const unassigned=unassignedFloorRooms();
+    if(unassigned.length)floors.push({id:UNASSIGNED_FLOOR_ID,name:"층 미지정",rooms:unassigned});
     if(!floors.length)return `<section class="hospital-building-empty"><b>등록된 층이 없습니다.</b><p>층을 추가한 뒤 TV를 배치할 수 있습니다.</p>${layoutPanelOpen?`<div class="hospital-layout-setup">${structureSetupMarkup()}</div>`:'<button type="button" class="btn small" data-ops-layout-open>층 추가</button>'}</section>`;
     if(selectedFloorId&&!floors.some(g=>g.id===selectedFloorId))selectedFloorId=null;
     // Choose the first problematic floor on the first visit, otherwise the highest floor.
     if(!selectedFloorId){const firstIssue=floors.find(g=>(g.rooms||state.rooms.filter(r=>r.group_id===g.id)).some(r=>tvCat(r)==='issue'));selectedFloorId=(firstIssue||floors[0]).id;}
     const selected=floors.find(g=>g.id===selectedFloorId)||floors[0];
+    const isUnassigned=selected.id===UNASSIGNED_FLOOR_ID;
     const floorLayout=floors.length===1?'single-floor':floors.length<=3?'few-floors':'many-floors';
     return `<section class="hospital-building-dashboard hospital-unified-ops ${floorLayout}"><div class="hospital-building-console"><div class="hospital-floor-console-card">
-      <div class="hospital-floor-console-title"><div><h2>${floors.length===1?'병원 TV 현황':'층별 TV'}</h2><p>${floors.length===1?'도면에서 TV를 누르면 영상과 상태를 확인할 수 있습니다.':'층별 TV 위치와 송출 상태를 확인합니다.'}</p><div class="floor-status-legend" aria-label="상태 점 범례">${TV_CAT_ORDER.map(cat=>`<span><i class="${cat}"></i>${TV_CAT_LABEL[cat]}</span>`).join('')}</div></div><div class="hospital-floor-fast-actions"><button type="button" class="btn small" data-ops-quick-add="space">+ 공간·TV</button><button type="button" class="btn small primary" data-ops-quick-add="display">+ TV 추가</button><button type="button" class="btn ${layoutPanelOpen?'primary':''} hospital-layout-edit-toggle" data-ops-layout-toggle aria-expanded="${layoutPanelOpen?'true':'false'}">${layoutPanelOpen?'보기로 돌아가기':'도면에서 배치 수정'}</button></div></div>
+      <div class="hospital-floor-console-title"><div><h2>${floors.length===1?'병원 TV 현황':'층별 TV'}</h2><p>${floors.length===1?'도면에서 TV를 누르면 영상과 상태를 확인할 수 있습니다.':'층별 TV 위치와 송출 상태를 확인합니다.'}</p><div class="floor-status-legend" aria-label="상태 점 범례">${TV_CAT_ORDER.map(cat=>`<span><i class="${cat}"></i>${TV_CAT_LABEL[cat]}</span>`).join('')}</div></div><div class="hospital-floor-fast-actions" ${isUnassigned?'hidden style="display:none"':''}><button type="button" class="btn small" data-ops-quick-add="space">+ 공간·TV</button><button type="button" class="btn small primary" data-ops-quick-add="display">+ TV 추가</button><button type="button" class="btn ${layoutPanelOpen?'primary':''} hospital-layout-edit-toggle" data-ops-layout-toggle aria-expanded="${layoutPanelOpen?'true':'false'}">${layoutPanelOpen?'보기로 돌아가기':'도면에서 배치 수정'}</button></div></div>
       <div class="hospital-floor-console-grid">${floors.length===1?'':`<div class="hospital-floor-list" role="group" aria-label="층 선택">${floors.map(staffBuildingFloor).join('')}</div>`}
-      <div class="hospital-floor-ops-content">${layoutPanelOpen?operationsLayoutEditorMarkup():`${staffFloorPanelMarkup(selected)}${floorQuickTvList(selected.rooms||state.rooms.filter(r=>r.group_id===selected.id))}`}</div></div>
+      <div class="hospital-floor-ops-content">${isUnassigned?floorQuickTvList(selected.rooms,true):layoutPanelOpen?operationsLayoutEditorMarkup():`${staffFloorPanelMarkup(selected)}${floorQuickTvList(selected.rooms||state.rooms.filter(r=>r.group_id===selected.id))}`}</div></div>
     </div></div></section>`;
   }
 
@@ -2411,9 +2416,11 @@
     qsa('[data-status-open-room]').forEach(btn=>btn.addEventListener('click',()=>{
       const room=roomById(btn.dataset.statusOpenRoom);
       if(!room)return;
-      const floor=state.groups.find(g=>g.id===room.group_id&&g.kind==='floor');
-      if(!floor){toast('이 TV는 층이 지정되지 않았습니다. 병원 설정에서 층을 먼저 배정해 주세요.','error');return;}
-      selectedFloorId=floor.id;
+      const n=physicalFloorForRoom(room);
+      const floor=state.groups.find(g=>g.kind==='floor'&&Number(g.floor_number)===n);
+      if(n!==null&&!floor){toast('등록된 층을 확인해 주세요.','error');return;}
+      if(layoutDraft||layoutDraftSaving){toast('배치 변경을 먼저 저장하거나 취소해 주세요.','error');return;}
+      selectedFloorId=floor?.id||UNASSIGNED_FLOOR_ID;layoutPanelOpen=false;
       qs('#unifiedTvOperations')?.setAttribute('open','');
       statusViewFilter='';
       renderPreservingUi(false);
@@ -2443,6 +2450,10 @@
     qs('#unifiedTvOperations')?.addEventListener('toggle',event=>{tvOperationsExpanded=event.currentTarget.open;});
     qs('#staffStatusRefresh')?.addEventListener('click',event=>{void refreshVisibleStatuses(event.currentTarget);});qs('#staffReloadAllPlayers')?.addEventListener('click',event=>{void reloadAllSitePlayers(event.currentTarget);});qs('#hospitalBroadcastStart')?.addEventListener('click',()=>setHospitalBroadcast(true));qs('#hospitalBroadcastStop')?.addEventListener('click',()=>setHospitalBroadcast(false));qsa('[data-staff-open-settings]').forEach(b=>b.addEventListener('click',()=>{qs('#unifiedHospitalSettings')?.setAttribute('open','');qs('#unifiedHospitalSettings')?.scrollIntoView({behavior:'smooth',block:'start'});}));qsa('[data-staff-select-floor]').forEach(b=>{const open=()=>{
       const id=b.dataset.staffSelectFloor;
+      if(id===UNASSIGNED_FLOOR_ID){
+        if(layoutDraft||layoutDraftSaving){toast('배치 변경을 먼저 저장하거나 취소해 주세요.','error');return;}
+        selectedFloorId=id;layoutPanelOpen=false;spaceEditorGroupId=null;renderPreservingUi(false);return;
+      }
       const selectedGroup=state.groups.find(g=>String(g.id)===String(id));
       const physicalFloor=Number(selectedGroup?.floor_number||0);
       const matchingFloor=state.groups.find(g=>g.kind==='floor'&&Number(g.floor_number)===physicalFloor)||selectedGroup;
@@ -2694,6 +2705,7 @@
     state.rooms.forEach(repaintPlayerDiagnostics);
     qsa('[data-ops-reason]').forEach(el=>{const r=roomById(el.dataset.opsReason);if(r)el.textContent=roomIssueReason(r)||' ';});
     const floorGroups=new Map(groupedRooms().map(g=>[String(g.id),g]));
+    floorGroups.set(UNASSIGNED_FLOOR_ID,{rooms:unassignedFloorRooms()});
     const ungroupedRooms=state.rooms.filter(r=>!r.group_id);
     if(ungroupedRooms.length&&!floorGroups.has('ungrouped'))floorGroups.set('ungrouped',{rooms:ungroupedRooms});
     qsa('[data-ops-floor-status]').forEach(el=>{const group=floorGroups.get(String(el.dataset.opsFloorStatus));if(!group)return;const rs=group.rooms;const dots=floorStatusDots(rs);if(el.dataset.floorDotsMarkup!==dots){el.innerHTML=dots;el.dataset.floorDotsMarkup=dots;}el.closest('.hospital-floor-row')?.classList.toggle('has-issue',rs.some(r=>tvCat(r)==='issue'));});
