@@ -1,0 +1,15 @@
+{
+  "rev": 7,
+  "hash": "d9ef6885971f1807dfa005bbabd9b68eba825c9997e194ef78ac4a9c9aea37f6",
+  "files": [
+    "css/app.css",
+    "js/boot.js",
+    "js/common.js",
+    "js/config.js",
+    "js/player-fastboot.js",
+    "js/player.js",
+    "js/version.js",
+    "player.html",
+    "vendor/supabase-js-2.118.0.umd.js"
+  ]
+}

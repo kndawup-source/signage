@@ -4,7 +4,17 @@ const root=path.resolve(__dirname,'..');
 const pkg=require('../desktop-player/package.json'),lock=require('../desktop-player/package-lock.json');
 assert.equal(pkg.version,lock.version);assert.equal(pkg.version,lock.packages[''].version);
 assert(fs.existsSync(path.join(root,'desktop-player',pkg.main)));
-assert(fs.readFileSync(path.join(root,'desktop-player/build/installer.nsi'),'utf8').includes('!define VERSION "'+pkg.version+'"')); 
+assert(fs.readFileSync(path.join(root,'desktop-player/build/installer.nsi'),'utf8').includes('!define VERSION "'+pkg.version+'"'));
+assert(fs.readFileSync(path.join(root,'desktop-player/src/main.js'),'utf8').includes(`Clinic Signage Player ${pkg.version} `),'main.js header version must match package.json');
 for(const name of ['src','build','package.json','package-lock.json'])assert(!fs.existsSync(path.join(root,name)),`Remove legacy root desktop source: ${name}`);
-for(const name of ['windows-installer.yml','desktop-player.yml']){const text=fs.readFileSync(path.join(root,'.github/workflows',name),'utf8');assert(text.includes('working-directory: desktop-player'));}
+// 설치파일 빌드·게시는 desktop-player.yml 하나, 배포 단계 조정은 desktop-promote.yml 하나.
+assert(!fs.existsSync(path.join(root,'.github/workflows/windows-installer.yml')),'Remove duplicate installer workflow: windows-installer.yml');
+const release=fs.readFileSync(path.join(root,'.github/workflows/desktop-player.yml'),'utf8');
+assert(release.includes('working-directory: desktop-player'));
+assert(release.includes('needs: [test, build-windows, build-macos]')&&release.includes("needs.test.result == 'success' && needs.build-windows.result == 'success'"),'publish must wait for all tests and a successful Windows build');
+assert(/startsWith\(github\.ref, 'refs\/tags\/desktop-v'\) && needs\.test/.test(release),'publish only from desktop-v tags');
+assert(release.includes('node desktop-player/build/release-guard.js'),'publish must refuse an already published or lower version');
+const promote=fs.readFileSync(path.join(root,'.github/workflows/desktop-promote.yml'),'utf8');
+assert(promote.includes('node desktop-player/build/promote-manifest.js'),'promote must re-sign existing files without rebuilding');
+assert(!/npm run dist|electron-builder/.test(promote),'promote must never rebuild installers');
 console.log(`Canonical desktop source ${pkg.version} verified`);

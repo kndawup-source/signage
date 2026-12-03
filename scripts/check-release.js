@@ -73,19 +73,19 @@ for(const f of ['.gitignore','js/site-catalog.js','supabase/v2.36.0-site-catalog
  if(!csp.includes('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/'))errors.push('CSP must keep the pinned Supabase CDN path for cached TV players');
  if(/script-src[^;]*https:\/\/cdn\.jsdelivr\.net[ ;]/.test(csp))errors.push('CSP allows the whole jsDelivr CDN');
 }
-// TV 화면 리소스 리비전: 웹 버전 표기와 분리. version.js · player.html · player-sw.js 가 같은 값이어야 한다.
+// TV 화면 리소스 리비전: 단일 기준은 scripts/asset-rev.js (세 파일 일치 + 화면 파일이 바뀌면 리비전 증가 강제).
+for(const e of require('./asset-rev').check(root))errors.push(e);
 {
- const vjs=fs.readFileSync(path.join(root,'js/version.js'),'utf8'),ph=fs.readFileSync(path.join(root,'player.html'),'utf8'),sw=fs.readFileSync(path.join(root,'player-sw.js'),'utf8');
- const rv=(/CLINIC_SIGNAGE_ASSET_REV\s*=\s*(\d+)/.exec(vjs)||[])[1],rs=(/const ASSET_REV=(\d+);/.exec(sw)||[])[1],rd=(/data-asset-rev="(\d+)"/.exec(ph)||[])[1];
- const rq=[...ph.matchAll(/[?&](?:amp;)?r=(\d+)/g)].map(m=>m[1]);
- if(!rv||rv!==rs||rv!==rd||!rq.length||rq.some(x=>x!==rv))errors.push(`asset revision mismatch: version.js=${rv} sw=${rs} data=${rd} urls=${rq.join(',')}`);
+ const sw=fs.readFileSync(path.join(root,'player-sw.js'),'utf8');
  if(!sw.includes("'/vendor/supabase-js-2.118.0.umd.js'"))errors.push('player-sw.js must cache vendored Supabase JS for offline playback');
  if(/catch\(_\)\{\}\}\s*\n?\s*await self\.skipWaiting/.test(sw)&&/for\(const url of \[\.\.\.SHELL/.test(sw))errors.push('player-sw.js must not ignore shell download failures');
 }
-for(const f of ['supabase/v2.36.9-desktop-player-1.2.2.sql','supabase/v2.36.9-desktop-player-1.2.3.sql','supabase/v2.36.9-desktop-player-1.2.4.sql','supabase/v2.36.9-desktop-player-1.2.7.sql','desktop-player/src/update-keys.json','.github/workflows/windows-installer.yml']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
+for(const f of ['supabase/v2.36.9-desktop-player-1.2.2.sql','supabase/v2.36.9-desktop-player-1.2.3.sql','supabase/v2.36.9-desktop-player-1.2.4.sql','supabase/v2.36.9-desktop-player-1.2.7.sql','desktop-player/src/update-keys.json','.github/workflows/desktop-player.yml','.github/workflows/desktop-promote.yml','.github/workflows/web-checks.yml','api/desktop-manifest.js','scripts/asset-rev.json','scripts/ci/db-test.js','scripts/ci/supabase-stubs.sql']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
+// 설치파일 게시 경로는 하나만 둔다 (예전 windows-installer.yml 이 남으면 Windows 전용 매니페스트로 Mac 업데이트가 끊긴다).
+if(fs.existsSync(path.join(root,'.github/workflows/windows-installer.yml')))errors.push('Remove duplicate installer workflow: .github/workflows/windows-installer.yml');
 // Validate the exact ordered migration tail in one preflight, before running individual tests.
 {
- const names=['schema.sql','v2.36.9-video-delete-scoped.sql','v2.36.9-desktop-player-1.2.2.sql','v2.36.9-desktop-player-1.2.3.sql','v2.36.9-desktop-player-1.2.4.sql','v2.36.9-desktop-player-1.2.7.sql','v2.36.9-audio-control.sql','v2.36.9-stability-1.2.9.sql'];
+ const names=['schema.sql',...require('./migration-chain')];
  const paths=names.map(n=>path.join(root,'supabase',n));
  const missing=paths.filter(p=>!fs.existsSync(p));
  for(const p of missing)errors.push('Missing schema-chain file: '+path.relative(root,p));
