@@ -1,0 +1,98 @@
+# 웹 · DB 검사 — HTML/CSS/JS/API/서비스워커/SQL 이 바뀌면 자동 실행 (설치파일은 빌드하지 않음)
+#  static : 배포 일관성(파일 누락·구형 소스·TV 화면 리비전·schema.sql 과 마이그레이션 일치) + 웹 스크립트 테스트 전체
+#  db     : 실제 PostgreSQL 16 — 빈 DB 전체 스키마 / 기존 DB 업그레이드 + 재실행 / 구조 점검 0행 / DB 테스트 전체 / 두 DB 스키마 동일
+name: web-checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.html'
+      - 'css/**'
+      - 'js/**'
+      - 'api/**'
+      - 'vendor/**'
+      - 'player-sw.js'
+      - 'player-release.json'
+      - 'vercel.json'
+      - '.vercelignore'
+      - 'supabase/**'
+      - 'scripts/**'
+      - '.github/workflows/web-checks.yml'
+  pull_request:
+    paths:
+      - '*.html'
+      - 'css/**'
+      - 'js/**'
+      - 'api/**'
+      - 'vendor/**'
+      - 'player-sw.js'
+      - 'player-release.json'
+      - 'vercel.json'
+      - '.vercelignore'
+      - 'supabase/**'
+      - 'scripts/**'
+      - '.github/workflows/web-checks.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: 배포 일관성
+        run: |
+          node scripts/check-desktop-source.js
+          node scripts/check-release.js
+      - name: 웹 스크립트 테스트 전체
+        run: |
+          set -e
+          for t in scripts/test-*.js; do echo "== $t"; node "$t"; done
+      - name: JS 문법
+        run: |
+          set -e
+          for f in js/*.js api/*.js api/_lib/*.js player-sw.js scripts/*.js scripts/ci/*.js; do node --check "$f"; done
+
+  db:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPORT: '5432'
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: PostgreSQL 16 클라이언트
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: 빈 DB · 기존 DB 업그레이드 · 구조 점검 · DB 테스트
+        env:
+          SIGNAGE_KEEP_TEST_DB: '1'
+        run: node scripts/ci/db-test.js
+      - name: DB 동시성 · 업그레이드 데이터 보존 (실제 동시 호출)
+        run: |
+          set -e
+          mkdir -p /tmp/pgmod && (cd /tmp/pgmod && npm init -y >/dev/null && npm i pg@8 --no-audit --no-fund)
+          export NODE_PATH=/tmp/pgmod/node_modules
+          PGDATABASE=signage_ci_upgrade node scripts/test-desktop-player-db-concurrency.js | tee /tmp/conc.log
+          node scripts/test-desktop-player-upgrade-db.js | tee /tmp/upg.log
+          if grep -q '^SKIP' /tmp/conc.log /tmp/upg.log; then echo "DB 테스트가 건너뛰어졌습니다"; exit 1; fi

@@ -1,0 +1,95 @@
+# Clinic Signage Player — 배포 단계 조정 (설치파일 재빌드 없음)
+#
+# 게시된 매니페스트를 서명 검증한 뒤 설치파일 정보(주소·크기·해시·버전)는 그대로 두고
+# 배포 비율 · 대상 병원 · 긴급 중지 · 버전 철회 · 만료만 바꿔 같은 키로 다시 서명해 R2 에 게시한다.
+# 예) 시험 병원 1곳 → rollout 100, sites <병원ID>   →   전체 10% → sites all, rollout 10   →   100%
+#     문제 발생 시 halt on (설치 대기 중인 PC도 취소) / revoke 1.2.10 (받아 둔 PC도 설치 안 함)
+name: desktop-promote
+
+on:
+  workflow_dispatch:
+    inputs:
+      rollout:
+        description: '배포 비율 0~100 (keep = 유지)'
+        required: true
+        default: 'keep'
+      sites:
+        description: '대상 병원 ID 쉼표 목록 (keep = 유지, all = 전체 병원)'
+        required: true
+        default: 'keep'
+      halt:
+        description: '긴급 중지'
+        type: choice
+        options: [keep, on, off]
+        default: keep
+      revoke:
+        description: '철회 버전 쉼표 목록 (keep = 유지, none = 비움)'
+        required: true
+        default: 'keep'
+      expires_days:
+        description: '매니페스트 유효 일수 (7~730)'
+        required: true
+        default: '365'
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: desktop-release
+    concurrency:
+      group: desktop-release
+      cancel-in-progress: false
+    env:
+      CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY: ${{ secrets.CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      MANIFEST_URL: ${{ vars.DESKTOP_MANIFEST_URL || 'https://signage-lake.vercel.app/desktop-update/manifest.json' }}
+      IN_ROLLOUT: ${{ inputs.rollout }}
+      IN_SITES: ${{ inputs.sites }}
+      IN_HALT: ${{ inputs.halt }}
+      IN_REVOKE: ${{ inputs.revoke }}
+      IN_EXPIRES: ${{ inputs.expires_days }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: 현재 매니페스트 받기
+        run: |
+          set -euo pipefail
+          for v in CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY R2_ACCOUNT_ID R2_BUCKET_NAME AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            test -n "${!v:-}" || { echo "설정 없음: $v"; exit 1; }
+          done
+          echo "R2_ENDPOINT=https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" >> "$GITHUB_ENV"
+          aws s3 cp "s3://$R2_BUCKET_NAME/desktop-update/manifest.json" current.json --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+      - name: 다시 서명 (설치파일 정보 불변)
+        run: |
+          set -euo pipefail
+          node desktop-player/build/promote-manifest.js --current current.json --out next.json \
+            --rollout "$IN_ROLLOUT" --sites "$IN_SITES" --halt "$IN_HALT" --revoke "$IN_REVOKE" --expires-days "$IN_EXPIRES" | tee summary.txt
+          SEQ=$(node -e 'const d=JSON.parse(require("fs").readFileSync("next.json","utf8"));process.stdout.write(String(JSON.parse(Buffer.from(d.payload,"base64")).release_sequence))')
+          echo "SEQUENCE=$SEQ" >> "$GITHUB_ENV"
+      - name: 게시 · 이력 보관
+        run: |
+          set -euo pipefail
+          aws s3 cp next.json "s3://$R2_BUCKET_NAME/desktop-update/history/$SEQUENCE-promote.json" --endpoint-url "$R2_ENDPOINT" --content-type application/json
+          aws s3 cp next.json "s3://$R2_BUCKET_NAME/desktop-update/manifest.json" --endpoint-url "$R2_ENDPOINT" \
+            --content-type application/json --cache-control "no-store, max-age=0"
+      - name: 운영 웹 주소에서 확인
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 12); do
+            if curl --fail --silent --show-error --proto '=https' --max-time 15 "$MANIFEST_URL?release=$SEQUENCE" -o /tmp/live.json && cmp -s next.json /tmp/live.json; then
+              echo "게시 확인: $(cat summary.txt)"; exit 0
+            fi
+            sleep 10
+          done
+          echo "R2 에는 게시됐지만 웹 주소에서 같은 내용이 보이지 않습니다"; exit 1
