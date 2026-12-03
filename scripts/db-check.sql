@@ -1,5 +1,7 @@
--- Clinic Signage 운영 DB 점검 (v2.36.9 + 설치형 플레이어 1.2.7 기준, 읽기 전용) — 결과가 0행이면 운영 DB = 저장소 schema.sql
+-- Clinic Signage 운영 DB 점검 (v2.36.9 + 설치형 플레이어 1.2.7 + audio_control_v1 기준, 읽기 전용) — 결과가 0행이면 운영 DB = 저장소 schema.sql
 with expected(kind,name,val) as (values
+('func','hospital_set_selected_audio(p_site uuid, p_rooms uuid[], p_mute boolean, p_volume integer)','f86e5bee8b4b8643d38982bf58f6eb8d/integer'),
+('exec','hospital_set_selected_audio(p_site uuid, p_rooms uuid[], p_mute boolean, p_volume integer)','true/true'),
 ('func','hospital_set_selected_pause(p_site uuid, p_rooms uuid[], p_paused boolean)','660e613dd46389e1f935b2e02d86010d/integer'),
 ('exec','hospital_set_selected_pause(p_site uuid, p_rooms uuid[], p_paused boolean)','true/true'),
 ('col','video_r2_delete_jobs.source_url_hash','text/YES/'),
@@ -589,7 +591,7 @@ with expected(kind,name,val) as (values
 ('exec','desktop_effective_policy(p_site uuid)','false/false'),
 ('exec','desktop_version_key(p text)','false/false'),
 ('func','admin_set_desktop_update_policy(p_scope text, p_hold boolean, p_max_version text, p_note text)','c0fbc1236bc042df118e821d722ad1ad/jsonb'),
-('func','app_db_version()','89f8caef37c1f80444257137dc67a397/jsonb'),
+('func','app_db_version()','8f1a7630084206d83eb6b373b9694785/jsonb'),
 ('func','desktop_effective_policy(p_site uuid)','fc28ca763647a7b8ed1344f91957d06a/jsonb'),
 ('func','desktop_player_report(p_key uuid, p_device_id text, p_report jsonb)','f1711526d2bb84e28e5a4953edf05ed3/jsonb'),
 ('func','desktop_version_key(p text)','3956b77e8d5810dd28855fdad2486aea/integer[]'),
@@ -623,7 +625,7 @@ with expected(kind,name,val) as (values
 ('func','hospital_display_slot_key(p_name text)','c5337e447d6a5b79aa250a44af56fa08/text'),
 ('func','hospital_get_room_overlays(p_site uuid)','e02088c3d6a4e0208b7d483703dc96a1/jsonb'),
 ('func','hospital_pair_display(p_room uuid, p_code text, p_replace boolean)','1469aa70685f5a3a1d7c40d9b5ab9752/jsonb'),
-('func','hospital_reception_state(p_site uuid)','d9680d07865d931e23561faf7d419054/jsonb'),
+('func','hospital_reception_state(p_site uuid)','748615f16e18784f760904567c507a98/jsonb'),
 ('func','hospital_reload_site_players(p_site uuid)','24fbe4f520e1e6f9653f4f3ffd5088d7/integer'),
 ('func','hospital_remove_room_manual_video(p_site uuid, p_room uuid, p_video uuid)','da41892b50d76382768c4dc59d6318a8/void'),
 ('func','hospital_rename_display(p_site uuid, p_room uuid, p_name text)','e6590cb0524ba3e7aa09c3162b4054e8/void'),

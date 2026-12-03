@@ -46,7 +46,7 @@
     root.innerHTML=`<video id="screenVideoA" class="player-video is-active" muted playsinline preload="auto" data-video-id="${escAttr(v?.id||'')}" data-media-url="${escAttr(url)}" data-video-index="${idx}" src="${escAttr(url)}"></video><video id="screenVideoB" class="player-video" muted playsinline preload="auto"></video>`;
     const el=document.getElementById('screenVideoA');
     if(el){
-      el.volume=Math.max(0,Math.min(1,Number(state.room?.volume||0)/100));
+      el.volume=state.room?.force_mute?0:Math.max(0,Math.min(1,Number(state.room?.volume||0)/100));
       el.play().catch(()=>{});
     }
     return true;

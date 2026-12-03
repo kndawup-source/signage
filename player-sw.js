@@ -1,8 +1,8 @@
-/* Clinic Signage Player offline runtime — v2.36.9 (asset revision 3) */
+/* Clinic Signage Player offline runtime — v2.36.9 (asset revision 4) */
 'use strict';
 const VERSION='2.36.9';
 // 웹 버전 표기(VERSION)와 별개인 화면 리소스 리비전. 화면 파일을 바꾸면 js/version.js·player.html 과 함께 올린다.
-const ASSET_REV=3;
+const ASSET_REV=4;
 const Q=`v=${VERSION}&r=${ASSET_REV}`;
 const SHELL_CACHE=`clinic-signage-player-shell-${VERSION}-r${ASSET_REV}`;
 const MEDIA_CACHE='clinic-signage-playlist-media-v1';

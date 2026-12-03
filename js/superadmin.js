@@ -15,7 +15,7 @@
   qs('#signOut')?.addEventListener('click', Signage.signOut);
 
   const monitor=Signage.createLiveMonitor({onUpdate:()=>load().catch(()=>{})});
-  let state={sites:[],rooms:[],groups:[]};
+  let state={sites:[],rooms:[],groups:[],spaces:[]};
   let selectedSiteId=null;
   let searchTerm='';
   let toggling=false, refreshPending=false;
@@ -83,11 +83,10 @@
     return {total:rooms.length,issues:issues.length,issueRooms:issues,online,offline,manual,risk};
   }
   function floorRows(site){
-    const groups=siteGroups(site.id), byId=new Map(groups.map(g=>[g.id,g])), floors=new Map();
-    const number=g=>g?.floor_number!=null&&String(g.floor_number).trim()!==''&&Number.isInteger(Number(g.floor_number))&&Number(g.floor_number)!==0?Number(g.floor_number):null;
-    function ensure(g){const floor=number(g),key=floor===null?'unassigned':String(floor);if(!floors.has(key))floors.set(key,{floor,name:floor===null?'층 미지정':String(g?.name||''),rooms:[],issues:0,total:0});return floors.get(key);}
-    for(const g of groups)if(g.kind==='floor'&&number(g)!==null)ensure(g);
-    for(const r of siteRooms(site.id)){const g=byId.get(r.group_id),row=ensure(g);row.rooms.push(r);row.total++;if(roomHasIssue(r))row.issues++;}
+    const groups=siteGroups(site.id), byId=new Map(groups.map(g=>[g.id,g])), spaces=new Map(state.spaces.filter(s=>s.site_id===site.id).map(s=>[s.id,s])),floors=new Map();
+    function ensure(floor,name=''){const key=floor===null?'unassigned':String(floor);if(!floors.has(key))floors.set(key,{floor,name:floor===null?'층 미지정':name,rooms:[],issues:0,total:0});return floors.get(key);}
+    for(const g of groups)if(g.kind==='floor'&&SignageFloor.groupFloor(g)!==null)ensure(SignageFloor.groupFloor(g),g.name);
+    for(const r of siteRooms(site.id)){const row=ensure(SignageFloor.resolve(r,byId,spaces));row.rooms.push(r);row.total++;if(roomHasIssue(r))row.issues++;}
     return [...floors.values()].sort((a,b)=>a.floor===null?1:b.floor===null?-1:b.floor-a.floor);
   }
   function floorDots(rooms){return rooms.map(r=>{const t=tvStatusOf(r);return `<span class="sa-tv-dot sa-${esc(t.cat)}" title="${esc((r.name||'TV')+' · '+t.catLabel+' · '+t.label)}" aria-label="${esc((r.name||'TV')+' · '+t.catLabel)}"></span>`;}).join('');}
@@ -100,10 +99,11 @@
   }
 
   async function load(){
-    const [sitesRes,rooms,groups,liveRes,settingsRes]=await Promise.all([
+    const [sitesRes,rooms,groups,spaces,liveRes,settingsRes]=await Promise.all([
       db.from('sites').select('*').order('created_at'),
-      fetchAllRows('rooms','id,site_id,group_id,name,paused,display_control_mode,manual_check_status,last_seen_at,player_status,operating_override,operating_weekday_enabled,operating_weekday_start,operating_weekday_end,operating_saturday_enabled,operating_saturday_start,operating_saturday_end,operating_sunday_enabled,operating_sunday_start,operating_sunday_end'),
+      fetchAllRows('rooms','id,site_id,group_id,floor_space_id,name,paused,display_control_mode,manual_check_status,last_seen_at,player_status,operating_override,operating_weekday_enabled,operating_weekday_start,operating_weekday_end,operating_saturday_enabled,operating_saturday_start,operating_saturday_end,operating_sunday_enabled,operating_sunday_start,operating_sunday_end'),
       fetchAllRows('signage_groups','id,site_id,name,kind,floor_number,sort_order'),
+      fetchAllRows('floor_spaces','id,site_id,group_id'),
       monitor.loadAll().then(data=>({data,error:null}),error=>({data:null,error})),
       db.from('site_settings').select('site_id,operating_config').then(r=>r,error=>({data:null,error}))
     ]);
@@ -112,7 +112,7 @@
     siteSettingsById=new Map((settingsRes?.error?[]:(settingsRes?.data||[])).map(x=>[x.site_id,x.operating_config||{}]));
     const live=new Map((liveRes.data?.rows||[]).map(x=>[x.room_id,x]));
     const mergedRooms=rooms.map(r=>{const x=live.get(r.id);return x?{...r,last_seen_at:x.last_seen_at||r.last_seen_at,player_status:x.player_status||r.player_status}:r;});
-    state={sites:(sitesRes.data||[]),rooms:mergedRooms,groups};
+    state={sites:(sitesRes.data||[]),rooms:mergedRooms,groups,spaces};
     if(selectedSiteId&&!state.sites.some(s=>s.id===selectedSiteId))selectedSiteId=null;
     if(toggling){refreshPending=true;return;}
     if(!qs('#addHospitalDialog')?.open&&!document.activeElement?.matches('#adminRoot input,#adminRoot textarea,#adminRoot select'))render();

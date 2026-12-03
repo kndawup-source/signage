@@ -664,7 +664,7 @@
   }
   function stateSignature(s) {
     const r=s?.room||{};
-    return `${playlistSignature(s)}|${r.volume}|${r.paused}|${r.overlay_text||''}|${s?.notice_text||''}`;
+    return `${playlistSignature(s)}|${r.volume}|${r.force_mute}|${r.paused}|${r.overlay_text||''}|${s?.notice_text||''}`;
   }
   // Browser tab title follows the configured display name. No extra database request.
   function updatePlayerTabTitle(s){
@@ -1036,7 +1036,7 @@
       const muted=nextEl.dataset.prerollMuted==='1';
       const volume=Number(nextEl.dataset.prerollVolume);
       nextEl.muted=state?.room?.force_mute?false:muted;
-      nextEl.volume=state?.room?.force_mute?0:(Number.isFinite(volume)?volume:roomVolume());
+      nextEl.volume=roomVolume();
       nextEl.dataset.prerolled='';prerolledIndex=-1;prerolledSlot=-1;
       // Do NOT commit the new slot until play() has succeeded. Previously a
       // rejected/expired play() left the failed video visible and the old ended
