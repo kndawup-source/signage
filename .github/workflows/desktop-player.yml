@@ -118,7 +118,7 @@ jobs:
   build-macos:
     needs: test
     if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       CSC_LINK: ${{ secrets.CSC_LINK }}
@@ -177,9 +177,21 @@ jobs:
       - name: 설정 · 태그 위치 확인
         run: |
           set -euo pipefail
-          for v in CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY R2_ACCOUNT_ID R2_BUCKET_NAME AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY PUBLIC_BASE; do
-            test -n "${!v:-}" || { echo "설정 없음: $v"; exit 1; }
-          done
+          missing=0
+          check_setting() {
+            if [ -z "${!1:-}" ]; then
+              echo "::error::GitHub Settings > Secrets and variables > Actions: $2 설정 필요"
+              missing=1
+            fi
+          }
+          check_setting CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY "Secret CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY"
+          check_setting R2_ACCOUNT_ID "Secret R2_ACCOUNT_ID"
+          check_setting R2_BUCKET_NAME "Secret R2_BUCKET_NAME"
+          check_setting AWS_ACCESS_KEY_ID "Secret R2_ACCESS_KEY_ID"
+          check_setting AWS_SECRET_ACCESS_KEY "Secret R2_SECRET_ACCESS_KEY"
+          check_setting PUBLIC_BASE "Variable UPDATE_DOWNLOAD_BASE_URL"
+          test "$missing" = 0
+          node scripts/check-update-publish-config.js
           git fetch origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "태그 커밋이 main 에 없습니다"; exit 1; }
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
@@ -203,8 +215,8 @@ jobs:
           # Never overwrite a published installer. An interrupted, unpublished upload can be retried
           # using a new immutable attempt directory; the signed manifest selects the only active files.
           PREFIX="desktop/$V/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          EXISTING=$(aws s3 ls "s3://$R2_BUCKET_NAME/$PREFIX/" --endpoint-url "$R2_ENDPOINT")
-          test -z "$EXISTING" || { echo "이번 실행의 파일이 이미 존재합니다"; exit 1; }
+          EXISTING=$(aws s3api list-objects-v2 --bucket "$R2_BUCKET_NAME" --prefix "$PREFIX/" --max-keys 1 --query KeyCount --output text --endpoint-url "$R2_ENDPOINT")
+          test "$EXISTING" = 0 || { echo "이번 실행의 파일이 이미 존재합니다"; exit 1; }
           test -f "artifacts/ClinicSignageSetup-$V.exe"
           printf 'VERSION=%s\nSEQUENCE=%s\nPREFIX=%s\n' "$V" "$SEQ" "$PREFIX" >> "$GITHUB_ENV"
       - name: 서명된 매니페스트 생성
