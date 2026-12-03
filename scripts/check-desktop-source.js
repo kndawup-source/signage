@@ -11,7 +11,7 @@ for(const name of ['src','build','package.json','package-lock.json'])assert(!fs.
 assert(!fs.existsSync(path.join(root,'.github/workflows/windows-installer.yml')),'Remove duplicate installer workflow: windows-installer.yml');
 const release=fs.readFileSync(path.join(root,'.github/workflows/desktop-player.yml'),'utf8');
 assert(release.includes('working-directory: desktop-player'));
-assert(release.includes('needs: [test, build-windows, build-macos]')&&release.includes("needs.test.result == 'success' && needs.build-windows.result == 'success'"),'publish must wait for all tests and a successful Windows build');
+assert(release.includes('needs: [test, build-windows]')&&release.includes("needs.test.result == 'success' && needs.build-windows.result == 'success'"),'publish must wait for all tests and a successful Windows build');
 // Inspect the actual publish job condition, not an incidental substring/comment.
 const publishJob=release.match(/^  publish:\s*\n([\s\S]*?)(?=^  [\w-]+:\s*$|(?![\s\S]))/m);
 assert(publishJob,'publish job missing');
@@ -24,7 +24,7 @@ assert((/publish_update:\s*\n[\s\S]*?default: true/.test(release)) && release.in
 assert(release.includes("github.event_name == 'workflow_dispatch' && '0' || vars.DESKTOP_INITIAL_ROLLOUT"),'manual publish must start at zero rollout');
 assert(release.includes('node desktop-player/build/release-guard.js'),'publish must refuse an already published or lower version');
 assert(release.includes('PREFIX="desktop/$V/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"') && release.includes('aws s3api list-objects-v2') && release.includes('test "$EXISTING" = 0'), 'unpublished upload retries must use new immutable paths');
-assert(release.includes('runs-on: macos-15'),'macOS runner must use supported macos-15');
+assert(!/build-macos|runs-on:\s*macos-|npm run dist:mac|--mac-(?:arm64|x64)/.test(release),'Windows-only workflow must not build or publish macOS installers');
 assert(release.includes('node scripts/check-update-publish-config.js'),'publish must verify signing key and download URL before uploading');
 const promote=fs.readFileSync(path.join(root,'.github/workflows/desktop-promote.yml'),'utf8');
 assert(promote.includes('node desktop-player/build/promote-manifest.js'),'promote must re-sign existing files without rebuilding');
