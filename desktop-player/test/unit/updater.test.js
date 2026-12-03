@@ -331,3 +331,51 @@ test('지원 안 되는 설치(복구 에이전트 없음 등)는 확인도 하�
   await u.check(); assert.equal(u.state().maxSequence,30); await u.check();
   cur=signed({...p,rollout_percent:100}); await assert.rejects(()=>u.check(),/manifest_sequence_conflict/);
 });
+
+test('키 목록 교체(1.2.10): 서명 키가 빠진 목록은 저장하지 않고, 서명 키를 포함한 교체 목록은 저장', async () => {
+  const fresh = crypto.generateKeyPairSync('ed25519');
+  const NEW = { id: 'next', epoch: 2, public_key_pem: fresh.publicKey.export({ type: 'spki', format: 'pem' }).toString() };
+  const saved = [];
+  const run = async (trusted) => {
+    const srv = server({ manifest: signed(payload({ rollout_percent: 0, trusted_keys: trusted })) });
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-keys-'));
+    const store = createJsonStore(path.join(dir, 'update-state.json'), () => ({ phase: 'idle' }));
+    const u = new Updater({
+      dir: path.join(dir, 'updates'), store, appVersion: '1.2.3', platform: 'win32', arch: 'x64', deviceId: () => 'device-aaaaaaaaaaaaaaaa',
+      manifestUrl: () => 'https://s.example.com/desktop-update/manifest.json', trustedKeys: () => KEYS, fetchImpl: srv.fetchImpl,
+      installer: fakeInstaller(disk()), saveTrustedKeys: (k) => saved.push(k), options: { maxBytesPerSec: 1e12 }
+    });
+    u.onStartup({});
+    await u.tick(go);
+    return u;
+  };
+  // 서명 키(test)가 없는 목록 → 저장 거부 (저장되면 이후 매니페스트를 영구히 검증 못 함)
+  await run([NEW]);
+  assert.equal(saved.length, 0);
+  // 같은 id 이지만 다른 공개키로 바꿔치기한 목록도 거부
+  await run([{ ...NEW, id: 'test', epoch: 1 }]);
+  assert.equal(saved.length, 0);
+  // 정상 교체 1단계: 기존 서명 키 + 새 키 → 저장
+  await run([KEYS[0], NEW]);
+  assert.equal(saved.length, 1);
+  assert.deepEqual(saved[0].map(k => k.id).sort(), ['next', 'test']);
+});
+
+test('매니페스트 생성기: --trusted-keys 목록에 서명 키가 없으면 서명 거부', () => {
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mk-'));
+  const bundled = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'update-keys.json'), 'utf8')).keys[0];
+  const fresh = crypto.generateKeyPairSync('ed25519');
+  const exe = path.join(dir, 'ClinicSignageSetup-9.9.9.exe'); fs.writeFileSync(exe, BIN);
+  const listFile = path.join(dir, 'keys.json');
+  fs.writeFileSync(listFile, JSON.stringify({ keys: [{ id: 'next', epoch: 2, public_key_pem: fresh.publicKey.export({ type: 'spki', format: 'pem' }).toString() }] }));
+  const script = path.join(__dirname, '..', '..', 'build', 'make-update-manifest.js');
+  // 저장소 공개키에 맞는 비밀키가 없으므로 임의 키로 서명 단계 이전 검사만 확인한다: 목록 검사 실패 메시지가 먼저 나와야 한다.
+  let err = '';
+  try {
+    execFileSync(process.execPath, [script, '--version', '9.9.9', '--base-url', 'https://dl.example.com/x', '--win', exe, '--key-id', bundled.id, '--trusted-keys', listFile, '--out', path.join(dir, 'm.json')],
+      { env: { ...process.env, CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY: PRIV }, stdio: 'pipe' });
+  } catch (e) { err = String(e.stderr || ''); }
+  assert.match(err, /서명 키 dasaft-2026-12/);
+  assert.equal(fs.existsSync(path.join(dir, 'm.json')), false);
+});

@@ -302,7 +302,13 @@ class Updater {
     if (Array.isArray(payload.trusted_keys)) {
       try {
         const keys = payload.trusted_keys.map(normalizeKey).filter(k => k.epoch >= minKeyEpoch);
-        if (keys.length) this.d.saveTrustedKeys?.(keys);
+        // 1.2.10: 새 키 목록에는 이 매니페스트를 서명한 키(같은 공개키·유효 세대)가 반드시 남아 있어야 한다.
+        // 그렇지 않은 목록을 저장하면 이후 모든 매니페스트가 manifest_key_unknown 이 되어 현장 재설치 외에는 복구할 수 없다.
+        const signerId = JSON.parse(text).key_id;
+        const signer = (this.d.trustedKeys() || []).map(normalizeKey).find(k => k.id === signerId);
+        const signerKept = !!signer && keys.some(k => k.id === signer.id && k.public_key_pem === signer.public_key_pem);
+        if (!signerKept) this.log('키 목록 갱신 거부', 'signing_key_not_in_new_list');
+        else if (keys.length) this.d.saveTrustedKeys?.(keys);
       } catch (e) { this.log('키 목록 갱신 실패', e.message); }
     }
     const revoked = Array.isArray(payload.revoked_versions) ? payload.revoked_versions : [];

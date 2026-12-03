@@ -76,7 +76,14 @@ function main() {
   if (a.revoke) payload.revoked_versions = String(a.revoke).split(',').map(x => x.trim()).filter(Boolean);
   if (a.sites) payload.site_allowlist = String(a.sites).split(',').map(x => x.trim()).filter(Boolean);
   if (a['min-key-epoch']) payload.min_key_epoch = Number(a['min-key-epoch']);
-  if (a['trusted-keys']) payload.trusted_keys = JSON.parse(fs.readFileSync(a['trusted-keys'], 'utf8')).keys;
+  if (a['trusted-keys']) {
+    payload.trusted_keys = JSON.parse(fs.readFileSync(a['trusted-keys'], 'utf8')).keys;
+    // 서명 키가 새 목록에 없으면 PC가 다음 매니페스트부터 검증할 수 없게 된다 → 서명 거부.
+    const minEpoch = payload.min_key_epoch || 1;
+    const kept = payload.trusted_keys.map(normalizeKey).filter(k => k.epoch >= minEpoch)
+      .some(k => k.id === signingKey.id && k.public_key_pem === signingKey.public_key_pem);
+    if (!kept) throw new Error(`--trusted-keys 목록에 서명 키 ${keyId}(epoch ${signingKey.epoch} 이상 유효)가 없습니다. 키 교체는 새 키를 추가한 목록을 먼저 배포한 뒤 진행하세요`);
+  }
   const signed = signManifest(payload, pem, keyId);
   const text = JSON.stringify(signed, null, 2) + '\n';
   const verifyKeys = a['trusted-keys'] ? [...bundled, ...JSON.parse(fs.readFileSync(a['trusted-keys'], 'utf8')).keys.map(normalizeKey)] : bundled;

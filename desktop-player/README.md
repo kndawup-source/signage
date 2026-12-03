@@ -1,14 +1,14 @@
-# Clinic Signage Player 1.2.9 (Windows / macOS 설치형)
+# Clinic Signage Player 1.2.10 (Windows / macOS 설치형)
 
 웹 플레이어(`player.html?key=TV키`)를 전체화면으로 띄우는 설치형 앱. 병원 PC에 **한 번 설치한 뒤 방문 없이 장기간 무인 운영**하는 것이 목표다.
-설치·업데이트·복구·서명 키 운영 절차는 [OPERATIONS.md](OPERATIONS.md) 를 본다. 1.2.4 변경 내용·배포 제한은 저장소 루트 `PATCH_NOTES_desktop-1.2.4.md`. 설치 파일은 새로 빌드하고 실기기 시험 후 배포한다.
+설치·업데이트·복구·서명 키 운영 절차는 [OPERATIONS.md](OPERATIONS.md) 를 본다. 설치파일은 GitHub Actions 태그 게시로만 배포한다 (§3).
 
 ## 역할 분담
 
 | 구분 | 담당 | 갱신 방법 |
 |---|---|---|
 | 웹 콘텐츠 (player.html/js, 영상 목록, 오프라인 캐시) | 웹 플레이어 + 서비스워커 | Vercel 배포 → TV가 `player-release.json`(버전·리소스 리비전) 확인 후 영상 경계에서 새로고침 |
-| 프로그램 (Electron 실행 파일) | 이 앱의 자동 업데이트 | 서명된 `desktop-update/manifest.json` 배포 → PC가 내려받아 설치 |
+| 프로그램 (Electron 실행 파일) | 이 앱의 자동 업데이트 | 서명된 매니페스트를 R2 에 게시 → 웹 `/desktop-update/manifest.json` 으로 전달 → PC가 내려받아 설치 |
 | 설치 상태 복구 | 프로그램 폴더 밖의 복구 에이전트 | 설치 프로그램이 배치 (Windows JScript / macOS bash) |
 
 ## 기능
@@ -21,7 +21,7 @@
 | 정기 새로고침 | 매일 04:00~04:30. 서비스워커 유지, 서버에 닿지 않거나 **긴급 영상 송출 중이면 연기**, 영상 경계에서 실행 |
 | 오프라인 | 끊긴 동안 캐시 영상 계속 재생, 복구 즉시 동기화. Supabase 라이브러리도 오프라인 캐시에 포함 |
 | 모니터 | 송출 모니터 기억, 빠지면 창 숨김·다시 꽂히면 복원, 2대 이상이면 포커스 비탈취 모드 |
-| 자동 업데이트 | Ed25519 서명 + `release_sequence`(리플레이 방지) + `key_epoch`(키 교체), 병원 단위 배포·철회·긴급 중지·서버 정책, sha512 이어받기, 설치 직전 재검증, 설치 시작 확인 후에만 종료, 실제 재생 확인 후 성공, 이전 버전 72시간 보존, 무결성 확인 후 자동 복구 |
+| 자동 업데이트 | Ed25519 서명 + `release_sequence`(리플레이 방지) + `key_epoch`(키 교체, 서명 키가 빠진 키 목록은 저장 거부), 병원 단위 배포·철회·긴급 중지·서버 정책, sha512 이어받기, 설치 직전 재검증, 설치 시작 확인 후에만 종료, 실제 재생 확인 후 성공, 이전 버전 72시간 보존, 무결성 확인 후 자동 복구 |
 | 중앙 관리자 연동 | 5분마다 버전·마지막 요청/성공·재생 상태·업데이트 단계·복구 결과 보고. 명령은 관리 기기에만, ID별 1회 실행, 수신·실행·완료·실패 보고 |
 | 저사양 보호 | 로그 회전(플레이어 1MB×4, 에이전트 256KB×2, 설치 512KB×2), 렌더러 메모리 1.2GB 초과 시 다시 열기, GPU 반복 오류 시 가속 끄기, 다운로드 2.5MB/s |
 | 보안 | HTTPS만, 외부 이동·팝업 차단, 로컬 화면 전용 IPC |
@@ -59,12 +59,12 @@
 ## 개발 · 테스트 · 빌드
 ```
 npm ci
-npm test                      # 단위 89개: 설정·로그·모니터·재생 감시·업데이트·매니페스트·명령·설치기·에이전트(전원 차단 행렬)
-xvfb-run -a npm run test:e2e  # 실제 Electron 21개 시나리오 (ffmpeg 필요)
+npm test                      # 단위: 설정·로그·모니터·재생 감시·업데이트·매니페스트·키 교체·게시 검사·배포 조정·명령·설치기·에이전트
+xvfb-run -a npm run test:e2e  # 실제 Electron 시나리오 (ffmpeg 필요)
 npm run dist:win              # electron-builder dir + build/win-finish.js (NSIS 필요)
 npm run dist:mac              # macOS에서 dmg / 리눅스는 dist:mac-zip (서명 없음)
-npm run manifest -- --version 1.2.9 --sequence N --base-url https://... --win ... --mac-arm64 ... --mac-x64 ... --key 비밀키.pem
 ```
 - 업데이트 서명 공개키: `src/update-keys.json` (epoch 1). 비밀키는 저장소에 두지 않는다
 - DB 검증(테스트 전용 PostgreSQL): `PGHOST=... node ../scripts/test-desktop-player-upgrade-db.js`
-- GitHub Actions: 저장소 루트 `.github/workflows/desktop-player.yml`
+- 게시: 태그 `desktop-vX.Y.Z` → `.github/workflows/desktop-player.yml` (유일한 게시 경로). 배포 범위 조정: `desktop-promote.yml` (재빌드 없음)
+- 매니페스트 수동 생성(`build/make-update-manifest.js`)·게시 검사(`build/release-guard.js`)·조정(`build/promote-manifest.js`)은 워크플로가 호출한다

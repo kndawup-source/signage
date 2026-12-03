@@ -1,41 +1,7 @@
-# 1.2.6 전체화면 및 숨김 컨트롤
-
-- 기본 배경 모드는 지정 모니터 전체 크기, 무테두리, 항상 위 해제. 다른 앱을 위에 표시할 수 있다.
-- 우측 상단 48 CSS px에 커서를 300ms 유지하면 설정/최소화/창 전환/닫기 표시. 벗어나면 500ms 후 숨김. 최소화와 닫기는 화면만 숨김(트레이로 복원).
-- 일반 창 모드 및 Esc/F11 전환(송출 창 포커스 필요). 일반 창 크기·위치는 실행 중에 기억하며 지정 모니터 작업 영역에 제한.
-- 기존 설정·영상 캐시·DB 유지. Windows 실기기 창 순서/고DPI/듀얼 모니터 및 컨트롤 클릭 시험 필요.
-- GitHub Actions 기존 Windows installer로 빌드. 실제 자동 업데이트 배포는 기존 공개키에 맞는 서명 비밀키와 공개 다운로드 주소 및 매니페스트 설정이 선행되어야 한다. 소스 업로드만으로 기존 PC가 자동 업데이트되는 것은 아니다.
-
----
-
-# 1.2.5 배경 송출 모드 추가 안내
-
-- 웹 2.36.9 및 DB desktop_status_v3 그대로 사용. SQL/Vercel 변경 불필요.
-- 기존 1.2.4 설치 경로에 1.2.5 설치파일을 실행하여 업그레이드한다. 설정과 캐시는 삭제하지 않는다.
-- GitHub Actions → Windows installer → Run workflow(main) → Artifacts → win-x64.
-- 트레이에서 배경/전용 송출 모드 전환, 숨기기/다시 표시. 기본 배경 모드는 항상 위 고정을 해제하고 커서를 표시한다. 바탕화면 자체의 배경 영상이 아닌 일반 무테두리 창이다.
-- 숨기기는 실행 세션 한정이며 앱 재시작 후 정상 송출 복원. 기존 자동 업데이트 배포는 별도 서명 매니페스트 필요.
-- 실제 Windows/macOS 설치·창 순서·커서·모니터 연결 실기기 시험 필요.
-
----
-
-# 1.2.4 적용 안내 — 기존 1.2.3 운영 매뉴얼 보충
-
-**현재 산출물은 수정 소스이며, 1.2.4 설치파일 빌드/실기기 검증은 아직 하지 않았다.** 운영 중인 PC에 대량 설치하지 말 것.
-
-- DB 적용 순서: 기존 웹 2.36.9 → 설치형 SQL 1.2.2 → 1.2.3 → **1.2.4** (적용하지 않은 파일만). `desktop_status_v3` 및 새 `scripts/db-check.sql` 확인. 테스트 PostgreSQL에서 먼저 실행.
-- 1.2.3 → 1.2.4 시험은 기존 서명키와 일치하는 비밀키로 `--sequence`를 이전보다 증가시킨 서명 매니페스트를 만들고, 시험 병원만 허용한다. 새로운 순번은 내용 변경 때마다 반드시 증가시킨다. 설치기 실제 컴파일 및 코드서명 여부 확인 후 진행.
-- 기존 1.2.3 에이전트는 새 잠금 프로토콜을 알지 못하므로 전환 시점의 실제 설치 경쟁 및 복구를 실기기에서 확인해야 한다. 1.2.1/1.2.2에서는 먼저 시험된 설치파일을 수동 설치.
-- 로컬 디코딩 시험만 통과한 업데이트는 `verifying/local_only`로 남는다. 정상 송출 확인 전 이전 버전 삭제 및 추가 자동 업데이트를 보류한다. 연결 복구 후 송출 기대 상태에서 연속 15분 실패 시 롤백 판단.
-- 원격 명령 완료는 요청 예약과 다르다. 재실행 또는 페이지 재접속과 정상 송출 상태를 확인한다. 일반 명령 5분, 업데이트 요청 55분 로컬 기한, 서버 명령 최대 1시간.
-- 병원 업무 PC는 광범위한 백신 예외나 보안 정책 완화 없이 IT 담당자 승인 하에 시험한다.
-
----
-
-# Clinic Signage Player 설치 · 업데이트 운영 매뉴얼 (1.2.3)
+# Clinic Signage Player 설치 · 업데이트 운영 매뉴얼 (1.2.10)
 
 대상: 병원 PC에 설치형 플레이어를 **한 번 설치하고 방문 없이 운영**하는 운영자.
-웹 관리자/웹 플레이어 버전 표기는 **2.36.9 그대로**다 (내부 리소스 리비전 `r=2` 만 올라감).
+웹 관리자/웹 플레이어 버전 표기는 **2.36.9** 이다. TV 화면 리소스 리비전은 `node scripts/asset-rev.js bump` 로만 올린다.
 
 > 이 문서에서 **[미검증]** 표시는 실제 Windows/macOS 장비에서 아직 확인하지 못한 동작이다. 첫 배포 전에 시험 PC 1대로 확인한다 (§7).
 
@@ -45,14 +11,12 @@
 
 | 순서 | 할 일 | 비고 |
 |---|---|---|
-| 1 | 운영 DB 백업 | Supabase → Database → Backups |
-| 2 | (1.2.2 SQL을 아직 안 했다면) `supabase/v2.36.9-desktop-player-1.2.2.sql` 실행 | 1.2.3 SQL은 이것이 없으면 실행을 멈춘다 |
-| 3 | `supabase/v2.36.9-desktop-player-1.2.3.sql` 실행 | 추가 전용·재실행 안전. 확인: `select public.app_db_version();` → features 에 `desktop_status_v2`, `scripts/db-check.sql` 0행 |
-| 4 | 웹 저장소 배포 (Vercel) | `node scripts/check-release.js` → OK 후 배포. 배포 뒤 `node scripts/check-live.js` |
-| 5 | **업데이트 서명 비밀키 보관** | §5 참고. 분실하면 설치된 PC에 새 버전을 보낼 수 없다(현장 재설치) |
-| 6 | 설치파일 공개 다운로드 위치 | R2 공개 버킷(권장) 또는 공개 저장소의 GitHub Release. **비공개 저장소 Release는 PC가 내려받지 못한다** |
-
-SQL 순서가 바뀌어도 TV 송출은 멈추지 않는다. 1.2.3 SQL 전에는 관리자 화면의 명령 상태·업데이트 정책 표시만 빠진다.
+| 1 | 운영 DB 확인 | `scripts/db-check.sql` 결과 0행, `scripts/check-stability-129.sql` 전부 true. 1.2.10 은 **SQL 변경 없음** |
+| 2 | 웹 배포 (Vercel) | `node scripts/check-release.js` OK 후 배포 → `node scripts/check-live.js`. 웹 `/desktop-update/manifest.json` 은 `/api/desktop-manifest` 가 R2 에서 읽어 전달한다 |
+| 3 | **업데이트 서명 비밀키 보관** | §5. 분실하면 설치된 PC에 새 버전을 보낼 수 없다(현장 재설치) |
+| 4 | R2 버킷 공개 주소 | 설치파일 다운로드용. GitHub `vars.UPDATE_DOWNLOAD_BASE_URL` |
+| 5 | GitHub Secrets | `CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` — **웹(Vercel)과 같은 버킷** |
+| 6 | (권장) 승인 절차 | Settings → Environments → `desktop-release` → Required reviewers. 게시·배포 조정 전에 승인 요청이 온다 |
 
 ---
 
@@ -66,10 +30,9 @@ SQL 순서가 바뀌어도 TV 송출은 멈추지 않는다. 1.2.3 SQL 전에는
 - 표준 사용자 계정으로 충분 (관리자 권한 불필요)
 
 ### 1-2. 설치
-- `ClinicSignageSetup-1.2.3.exe` 실행 → 설치 → 마침
+- `ClinicSignageSetup-<버전>.exe` 실행 → 설치 → 마침
 - 코드서명이 없어 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** (최초 1회)
-- 무인/대량 설치: `ClinicSignageSetup-1.2.3.exe /S /KEY=TV키` 또는 `/S /URL=https://signage-lake.vercel.app/player.html?key=TV키`
-- **1.2.1·1.2.2 사용 중인 PC는 1.2.3 설치파일을 한 번 직접 실행해야 한다.** 1.2.2의 자동 업데이트는 1.2.3 설치 트랜잭션·복구 에이전트를 모르므로 1.2.2 → 1.2.3 은 자동 업데이트 대상에서 제외한다(§3-6). 설정·TV 연결·모니터·영상 캐시는 그대로 유지된다.
+- 무인/대량 설치: `ClinicSignageSetup-<버전>.exe /S /KEY=TV키` 또는 `/S /URL=https://signage-lake.vercel.app/player.html?key=TV키`
 - 설치가 하는 일: 프로그램 폴더 교체, `%APPDATA%\Clinic Signage Player\agent\csp-agent.js` 복구 에이전트 배치, 로그인 실행(HKCU Run → 에이전트 `logon`), 작업 스케줄러 `ClinicSignagePlayerWatchdog` (5분마다 에이전트 `watch`)
 
 ### 1-3. 연결
@@ -83,7 +46,7 @@ SQL 순서가 바뀌어도 TV 송출은 멈추지 않는다. 1.2.3 SQL 전에는
 - TV 케이블이 빠지면 창을 숨기고, 다시 꽂히면 원래 TV에 복원
 
 ### 1-5. 설치 후 확인
-- 관리자 화면 TV 상태 → **설치형 플레이어**: `v1.2.3 · Windows`, `마지막 성공 n초 전`, `영상 재생 확인`, `관리 기기`
+- 관리자 화면 TV 상태 → **설치형 플레이어**: `v1.2.10 · Windows`, `마지막 성공 n초 전`, `영상 재생 확인`, `관리 기기`
 - 작업 스케줄러에 `ClinicSignagePlayerWatchdog` (5분) 등록, `%APPDATA%\Clinic Signage Player\agent\csp-agent.js` 존재
 
 ---
@@ -104,43 +67,48 @@ SQL 순서가 바뀌어도 TV 송출은 멈추지 않는다. 1.2.3 SQL 전에는
 
 ## 3. 새 버전 배포 (프로그램 자동 업데이트)
 
-### 3-1. 배포 전 확인
-```
-cd desktop-player && npm ci && npm test && xvfb-run -a npm run test:e2e
-cd .. && node scripts/check-release.js
-```
-시험 PC(Windows 1대 + macOS 1대)에 먼저 수동 설치해 §7 점검표를 통과시킨다.
+게시 경로는 **하나**다. 설치파일은 태그로만 게시되고, 배포 범위 조정은 재빌드 없이 다시 서명만 한다.
 
-### 3-2. 매니페스트 만들기
-```
-cd desktop-player
-npm run dist:win     # 리눅스는 apt install nsis 필요
-npm run dist:mac     # macOS (리눅스에서는 dist:mac-zip, 서명 없음)
-node build/make-update-manifest.js --version 1.2.4 \
-  --base-url https://<공개 다운로드 주소>/desktop/1.2.4 \
-  --win dist/ClinicSignageSetup-1.2.4.exe \
-  --mac-arm64 dist/ClinicSignagePlayer-1.2.4-mac-arm64.zip \
-  --mac-x64 dist/ClinicSignagePlayer-1.2.4-mac-x64.zip \
-  --key /안전한/위치/clinic-signage-update-private.pem \
-  --sequence 20261215001 --rollout 10 --sites <병원id>,<병원id> --out dist/manifest.json
-```
-→ 설치파일 3개를 `--base-url` 위치에 먼저 올리고, `dist/manifest.json` 을 웹 저장소 `desktop-update/manifest.json` 으로 배포한다. 스크립트는 앱에 든 공개키로 서명을 다시 검증한다.
+| 워크플로 | 언제 | 하는 일 |
+|---|---|---|
+| `desktop-player` | push·PR (TV 화면·설치형 소스 변경 시) | 단위 + Electron E2E 테스트 |
+| `desktop-player` | 태그 `desktop-vX.Y.Z` | 테스트 → Windows·macOS 빌드 → 게시 검사 → R2 업로드·대조 → 서명 매니페스트 게시 → 웹 주소 확인 → GitHub Release(기록) |
+| `desktop-promote` | 수동 (main) | 게시된 매니페스트 검증 → 배포 비율·병원·중지·철회·만료만 바꿔 다시 서명 → R2 게시 → 웹 주소 확인 |
+| `web-checks` | 웹·SQL 변경 시 | 배포 일관성·웹 테스트 + 실제 PostgreSQL(빈 DB·업그레이드·구조 점검·DB 테스트) |
 
-| 옵션 | 의미 |
+### 3-1. 새 버전 게시
+1. `desktop-player/package.json`(+ lock), `build/installer.nsi`, `src/main.js` 머리말 버전을 올린다 (`node scripts/check-desktop-source.js` 가 일치 확인)
+2. main 에 병합해 `desktop-player` 테스트 통과 확인
+3. 시험 PC 에 수동 실행(Actions → desktop-player → Run workflow → Artifacts)으로 §7 점검
+4. `git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z`
+
+게시 단계가 거부하는 경우: 태그 커밋이 main 에 없음 / 태그와 package.json 버전 불일치 / **이미 게시된 버전 이하** / R2 `desktop/X.Y.Z/` 에 파일이 이미 있음 / 테스트·Windows 빌드 실패.
+첫 게시 배포 비율은 `vars.DESKTOP_INITIAL_ROLLOUT` (기본 **0** = 아무 PC도 설치하지 않음). macOS 빌드가 실패하면 Windows 만 게시하고 Mac PC 는 현재 버전을 유지한다.
+
+> 같은 버전을 다시 빌드해 올리지 않는다. 빌드할 때마다 설치파일 해시가 달라져 같은 버전 번호에 다른 프로그램이 섞인다. 고칠 것이 있으면 버전을 올린다.
+
+### 3-2. 단계적 배포 (desktop-promote)
+Actions → **desktop-promote** → Run workflow (main). 지정하지 않은 항목(`keep`)은 유지된다.
+
+| 단계 | rollout | sites | 확인 |
+|---|---|---|---|
+| 1. 시험 병원 | `100` | `<시험병원 id>` | 관리자 화면에서 그 병원 PC 가 새 버전·영상 재생 확인·업데이트 `성공(재생 확인)` 인지 24시간 |
+| 2. 소수 병원 | `100` | `<id>,<id>,<id>` | 같음 |
+| 3. 전체 일부 | `10` → `50` | `all` | 실패·복구 보고 없는지 |
+| 4. 전체 | `100` | `keep` | |
+
+- 문제 발생: `halt: on` (설치 대기 중인 PC 도 취소) 또는 `revoke: X.Y.Z` → 원인 수정 후 **더 높은 버전**을 새로 게시
+- 매니페스트 유효 기간 기본 365일. 만료되면 PC 는 업데이트만 멈추고 송출은 계속한다 (promote 를 한 번 실행하면 갱신)
+- 모든 매니페스트는 R2 `desktop-update/history/` 에 보관된다
+
+### 3-3. 옵션 의미 (참고)
+| 항목 | 의미 |
 |---|---|
-| `--sequence N` | **배포할 때마다 반드시 이전보다 큰 값.** PC는 받은 최고 값을 기억하고 더 낮은 매니페스트(예전 서명본 재전송·캐시)를 `manifest_replay` 로 거부한다. 기본값은 현재 Unix 초. 날짜+순번(예: 20261215001)처럼 사람이 읽기 쉬운 단조 증가 값 권장 |
-| `--rollout P` | 0~100. PC별로 고정된 값으로 나눈다(같은 PC는 항상 같은 쪽) |
-| `--sites a,b` | 이 병원들에만 배포 (병원 id = `sites.id`). 생략하면 전체 |
-| `--revoke 1.2.4` | 철회. 아직 설치 안 한 PC는 받아 둔 파일을 지우고 설치하지 않는다 |
-| `--halt` | 전체 긴급 중지 |
-| `--min-key-epoch N` | 이 세대 미만 키 폐기 (§5-3) |
-| `--trusted-keys 파일` | 새 공개키 목록 배포 (§5-3) |
-
-### 3-3. 단계적 배포 순서 (권장)
-1. 시험 병원 1곳: `--sites <시험병원id> --rollout 100`
-2. 관리자 화면에서 그 병원 PC들이 `v1.2.4`, `영상 재생 확인`, 업데이트 `성공(재생 확인)` 인지 24시간 확인
-3. `--sites` 를 3~5곳으로 늘려 다시 배포 (sequence 증가)
-4. `--sites` 없이 `--rollout 10` → `50` → `100`
+| `release_sequence` | 게시·조정마다 자동으로 이전보다 큰 값. PC 는 받은 최고 값보다 낮은 매니페스트를 `manifest_replay` 로 거부 |
+| rollout | 0~100. PC별 고정 값으로 나눈다 (같은 PC 는 항상 같은 쪽) |
+| sites | 이 병원들에만 배포 (병원 id = `sites.id`). `all` 이면 해제 |
+| revoke | 철회. 아직 설치 안 한 PC 는 받아 둔 파일을 지우고 설치하지 않는다 |
+| halt | 전체 긴급 중지 |
 
 ### 3-4. PC가 업데이트하는 방식
 | 단계 | 동작 |
@@ -162,13 +130,13 @@ node build/make-update-manifest.js --version 1.2.4 \
 Supabase SQL Editor 에서:
 ```sql
 -- 전체 중지 (설치 대기 중인 PC도 다음 보고(최대 5분) 때 취소)
-insert into public.desktop_update_policy(scope, hold, note) values ('global', true, '1.2.4 문제 조사')
+insert into public.desktop_update_policy(scope, hold, note) values ('global', true, '1.2.10 문제 조사')
   on conflict (scope) do update set hold = excluded.hold, note = excluded.note, updated_at = clock_timestamp();
 -- 특정 병원만 중지
 insert into public.desktop_update_policy(scope, hold) values ('<병원 id>', true)
   on conflict (scope) do update set hold = true, updated_at = clock_timestamp();
 -- 최고 허용 버전 제한 (그보다 높은 버전은 받지 않음)
-insert into public.desktop_update_policy(scope, max_version) values ('global', '1.2.3')
+insert into public.desktop_update_policy(scope, max_version) values ('global', '1.2.9')
   on conflict (scope) do update set max_version = excluded.max_version, updated_at = clock_timestamp();
 -- 해제
 delete from public.desktop_update_policy where scope = 'global';
@@ -176,14 +144,9 @@ delete from public.desktop_update_policy where scope = 'global';
 select * from public.desktop_update_policy;
 ```
 (관리자 세션에서는 RPC `admin_set_desktop_update_policy(scope, hold, max_version, note)` 로도 같은 일을 한다.)
-- 매니페스트로도 중지할 수 있다: `--halt` 또는 `--revoke 1.2.4` 로 **더 큰 sequence** 의 매니페스트를 배포
+- 매니페스트로도 중지할 수 있다: GitHub Actions → **desktop-promote** → `halt: on` 또는 `revoke: 1.2.10` (재빌드 없이 다시 서명)
 - 이미 설치된 PC를 되돌리려면 문제를 고친 **더 높은 버전**을 배포한다 (낮은 버전은 받지 않는다)
-- manifest.json 을 지워도(404) 설치된 버전은 그대로 동작한다
-
-### 3-6. 1.2.2 → 1.2.3 전환
-- 1.2.3 매니페스트를 **1.2.2 PC가 볼 수 있는 주소에 올리지 않는다.** 1.2.2가 1.2.3 설치파일을 자동 실행하면 1.2.3 설치기의 시작 신호를 1.2.2가 확인하지 못한다 [미검증 — 시험 PC에서 확인하기 전에는 전환을 수동 설치로 한다]
-- 1.2.2 PC는 원격 지원으로 1.2.3 설치파일을 한 번 실행한다. 1.2.3부터 자동 업데이트(1.2.4 이상) 사용
-- 1.2.2 PC가 남아 있는 동안에도 서버 SQL 1.2.3 은 1.2.2 보고와 호환된다 (재시작 명령은 1번만 전달 → 1.2.2 의 재시작 반복 방지)
+- R2 의 `desktop-update/manifest.json` 을 지워도(404) 설치된 버전은 그대로 동작한다 (관리자 화면: 자동 업데이트 미설정)
 
 ---
 
@@ -225,14 +188,16 @@ Windows 감시(`watch`)는 플레이어 프로세스를 **같은 사용자 SID·
 - 키 id·epoch 는 `src/update-keys.json` 에 공개키와 함께 있다 (현재 epoch 1)
 
 ### 5-2. 배포 기록
-배포마다 `version / release_sequence / rollout / sites / 서명 키 id / 배포 시각 / 매니페스트 sha256` 을 운영 기록(스프레드시트 등)에 남긴다. 다음 배포의 sequence 는 반드시 그보다 크게.
+게시·조정한 매니페스트는 R2 `desktop-update/history/<sequence>-<버전|promote>.json` 에 자동 보관된다. GitHub Release 에도 매니페스트가 첨부된다.
 
 ### 5-3. 키 교체 (유출 의심·정기 교체)
-1. `node build/keygen.js <새-key-id> 새비밀키.pem 2` → 출력된 공개키 항목(epoch 2)
-2. `{"keys":[기존키(epoch 1), 새키(epoch 2)]}` 파일로 다음 배포 때 `--trusted-keys 파일` (기존 키로 서명) → PC들이 새 키를 신뢰
-3. 관리자 화면에서 전 PC가 그 버전 이상이 된 것을 확인
-4. `src/update-keys.json` 을 새 키로 바꾼 버전을 **새 키로 서명**하고 `--min-key-epoch 2` 로 배포 → 이후 epoch 1 키로 서명한 매니페스트는 거부
+1. `node desktop-player/build/keygen.js <새-key-id> 새비밀키.pem 2` → 출력된 공개키 항목(epoch 2)
+2. `{"keys":[기존키(epoch 1), 새키(epoch 2)]}` 파일을 만들어, 새 버전 게시 때 `make-update-manifest.js --trusted-keys 파일` 로 **기존 키로 서명**해 배포 → PC 들이 새 키를 신뢰
+3. 관리자 화면에서 전 PC 가 그 버전 이상이 된 것을 확인
+4. `src/update-keys.json` 을 새 키로 바꾼 버전을 **새 키로 서명**하고 `--min-key-epoch 2` 로 배포 → 이후 epoch 1 키 서명은 거부
+- **보호 장치 (1.2.10):** 키 목록에 *그 매니페스트를 서명한 키*가 없으면 생성기는 서명을 거부하고, PC 는 목록을 저장하지 않는다. 잘못된 목록 한 번으로 전체 PC 가 업데이트를 못 받게 되는 일을 막는다. 1.2.9 이하 PC 에는 이 보호가 없으므로 **키 교체는 전 PC 가 1.2.10 이상이 된 뒤** 진행한다
 - 유출 시: 2~4를 바로 진행하고, 그 사이 `desktop_update_policy` global hold 로 설치를 막아 둔다
+- promote 는 키 목록을 다시 내보내지 않는다 (키 교체는 새 버전 게시로만)
 
 ---
 
@@ -256,9 +221,9 @@ Windows 감시(`watch`)는 플레이어 프로세스를 **같은 사용자 SID·
 ## 7. 실제 장비 점검표 (첫 배포 전 시험 PC에서) [미검증 항목]
 
 Windows 10/11 시험 PC 1대
-- [ ] 1.2.3 수동 설치 → 송출, 작업 스케줄러·HKCU Run·에이전트 파일 확인
+- [ ] 현재 버전 수동 설치 → 송출, 작업 스케줄러·HKCU Run·에이전트 파일 확인
 - [ ] 설정 화면 자동 실행 끄기 → 재부팅 후 실행 안 됨 / 켜기 → 실행됨
-- [ ] 1.2.4 테스트 매니페스트(시험 병원만 `--sites`)로 자동 업데이트 → 관리자 화면 `성공(재생 확인)`
+- [ ] 새 버전 태그 게시(배포 비율 0) → desktop-promote 로 시험 병원만 `sites` 지정 → 자동 업데이트 → 관리자 화면 `성공(재생 확인)`
 - [ ] 설치 중 전원 차단: `updates\install.log` 에 `swap_old`/`swap_new` 가 찍히는 순간 전원 버튼 강제 종료 → 재부팅·자동 로그인 후 5분 안에 정상 버전 송출, `자동 복구됨` 표시
 - [ ] 설치 중 프로그램 폴더를 탐색기로 열어 둔 상태(폴더 잠금) → 설치 실패 코드 2, 기존 버전 재실행
 - [ ] 새 버전 강제 고장(플레이어 주소를 깨진 주소로) → 15분 안에 이전 버전 복구
@@ -284,7 +249,7 @@ macOS 시험 PC 1대 (서명 없는 zip 기준)
 | 자동 업데이트 불가 · not_installed_by_setup | 설치파일 없이 복사한 폴더 → 설치파일로 설치 |
 | 업데이트 실패 · manifest_http_404 | 매니페스트 미배포 (정상) |
 | · manifest_signature_invalid / key_unknown / key_epoch | 다른 키·폐기된 키로 서명 |
-| · manifest_replay | 이전보다 작은 `--sequence` 로 배포함 → 더 큰 값으로 다시 서명 |
+| · manifest_replay | 예전 매니페스트가 게시됨(수동 업로드 등) → desktop-promote 를 한 번 실행해 더 큰 순번으로 다시 서명 |
 | · download_http_403/404 | 다운로드 주소가 공개되지 않음 |
 | · download_interrupted / download_network | 다운로드 중 연결 끊김 — 다음 확인 때 이어받는다 |
 | · disk_space_low / disk_full | 디스크 여유 부족 |
@@ -302,11 +267,10 @@ macOS 시험 PC 1대 (서명 없는 zip 기준)
 
 ---
 
-## 9. 별도 준비가 필요한 사항 (이번 결과물에 포함되지 않음)
+## 9. 별도 준비가 필요한 사항
 
 | 항목 | 없을 때 | 준비하면 |
 |---|---|---|
-| Windows 코드서명 인증서 (OV/EV) | 최초 설치 SmartScreen 경고, 일부 백신이 설치파일·에이전트를 차단할 수 있음 | `win-finish.js` NSIS 단계에 signtool 서명 추가 |
-| Apple Developer ID + 공증 | 첫 실행 시 터미널 명령 필요, 자동 업데이트 후 Gatekeeper 동작 [미검증] | GitHub Actions macOS 빌드에 서명·공증 Secrets |
-| 설치파일 공개 다운로드 위치 | 비공개 저장소면 다운로드 불가 | R2 공개 버킷 + `UPDATE_DOWNLOAD_BASE_URL` |
+| Windows 코드서명 인증서 (OV/EV) | 최초 설치 SmartScreen 경고, 일부 백신이 설치파일·에이전트를 차단할 수 있음 (현재 결정: 서명하지 않음) | `win-finish.js` NSIS 단계에 signtool 서명 추가 |
+| Apple Developer ID + 공증 | 첫 실행 시 터미널 명령 필요, 자동 업데이트 후 Gatekeeper 동작 [미검증] | macOS 빌드에 서명·공증 Secrets |
 | Windows 자동 로그인·전원 설정 | 재부팅 후 송출·복구 안 됨 | PC별 1회 |

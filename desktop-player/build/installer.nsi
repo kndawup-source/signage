@@ -17,7 +17,7 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel user
 
 !ifndef VERSION
-  !define VERSION "1.2.9"
+  !define VERSION "1.2.10"
 !endif
 !ifndef SRCDIR
   !define SRCDIR "..\dist\win-unpacked"

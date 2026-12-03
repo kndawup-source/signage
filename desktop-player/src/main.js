@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Clinic Signage Player 1.2.9 — Windows / macOS 설치형 TV 송출 앱
+ * Clinic Signage Player 1.2.10 — Windows / macOS 설치형 TV 송출 앱
  *
  * 웹 플레이어(player.html)를 전체화면으로 띄우고, 24시간 무인 송출에 필요한 일을 맡는다.
  *  - 재생·오프라인 캐시·웹 콘텐츠 업데이트: 웹 플레이어(서비스워커)가 그대로 담당
