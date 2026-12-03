@@ -1,0 +1,170 @@
+# Clinic Signage Player (설치형) 빌드 · 테스트 · 배포
+#
+# - push / pull request: 웹 배포 검사 + 설치형 플레이어 단위/Electron 테스트
+# - 태그 desktop-vX.Y.Z 또는 수동 실행: Windows x64 설치파일, macOS arm64/x64 (dmg+zip) 빌드
+#   → 서명된 업데이트 매니페스트 생성 → GitHub Release 에 업로드
+#   → (선택) R2 에 설치파일 업로드 / desktop-update/manifest.json 커밋 (= 설치된 PC들이 자동 업데이트 시작)
+#
+# 필요한 저장소 Secrets / Variables (Settings → Secrets and variables → Actions)
+#   secrets.CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY  업데이트 서명 비밀키 PEM 전체 (없으면 매니페스트를 만들지 않음)
+#   vars.UPDATE_DOWNLOAD_BASE_URL             설치파일 공개 다운로드 주소 (예: https://pub-xxxx.r2.dev/desktop/1.2.3)
+#                                             비우면 GitHub Release 주소 사용 — 저장소가 공개(public)일 때만 PC가 내려받을 수 있음
+#   secrets.R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET_NAME (선택) — R2 업로드
+#   secrets.CSC_LINK / CSC_KEY_PASSWORD (선택) — Windows/macOS 정식 코드서명 인증서 (없으면 서명 없이 빌드)
+#   secrets.APPLE_ID / APPLE_APP_SPECIFIC_PASSWORD / APPLE_TEAM_ID (선택) — macOS 공증
+name: desktop-player
+
+on:
+  push:
+    branches: [main]
+    tags: ['desktop-v*']
+    paths: ['desktop-player/**', 'js/**', 'api/**', 'supabase/**', 'scripts/**', 'vercel.json', 'vendor/**', '.github/workflows/desktop-player.yml']
+  pull_request:
+    paths: ['desktop-player/**', 'js/**', 'api/**', 'scripts/**', 'vercel.json', '.github/workflows/desktop-player.yml']
+  workflow_dispatch:
+    inputs:
+      build:
+        description: '설치파일 빌드'
+        type: boolean
+        default: true
+      rollout:
+        description: '배포 비율(0~100). 0이면 아무 PC도 업데이트하지 않음'
+        default: '100'
+      publish_manifest:
+        description: 'desktop-update/manifest.json 을 main 에 커밋 (= 자동 업데이트 시작)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: 웹 배포 검사 + 기존 테스트
+        run: |
+          node scripts/check-desktop-source.js
+          node scripts/check-release.js
+          for t in scripts/test-*.js; do echo "== $t"; node "$t"; done
+      - name: 설치형 플레이어 의존성
+        working-directory: desktop-player
+        run: npm ci
+      - name: 단위 테스트
+        working-directory: desktop-player
+        run: npm test
+      - name: Electron 실제 실행 테스트 (서비스워커·오프라인·감시·업데이트)
+        working-directory: desktop-player
+        run: |
+          sudo apt-get update && sudo apt-get install -y xvfb ffmpeg
+          xvfb-run -a npm run test:e2e
+
+  build-windows:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && inputs.build)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: node scripts/check-desktop-source.js
+      - run: sudo apt-get update && sudo apt-get install -y nsis
+      - working-directory: desktop-player
+        run: npm ci && npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-x64
+          path: desktop-player/dist/ClinicSignageSetup-*.exe
+          if-no-files-found: error
+
+  build-macos:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || (github.event_name == 'workflow_dispatch' && inputs.build)
+    runs-on: macos-14
+    env:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: 인증서가 없으면 자동 서명 검색 끄기 (afterPack 훅이 ad-hoc 서명)
+        if: env.CSC_LINK == ''
+        run: echo "CSC_IDENTITY_AUTO_DISCOVERY=false" >> "$GITHUB_ENV"
+      - working-directory: desktop-player
+        run: npm ci && npm run dist:mac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            desktop-player/dist/ClinicSignagePlayer-*-mac-*.zip
+            desktop-player/dist/ClinicSignagePlayer-*-mac-*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-24.04
+    env:
+      HAS_UPDATE_KEY: ${{ secrets.CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY != '' }}
+      HAS_R2: ${{ secrets.R2_ACCESS_KEY_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts, merge-multiple: true }
+      - name: 버전 / 다운로드 주소
+        id: meta
+        run: |
+          VERSION=$(node -p "require('./desktop-player/package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          BASE="${{ vars.UPDATE_DOWNLOAD_BASE_URL }}"
+          if [ -z "$BASE" ]; then BASE="https://github.com/${{ github.repository }}/releases/download/desktop-v$VERSION"; fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          ls -la artifacts
+      - name: 서명된 업데이트 매니페스트
+        env:
+          CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY: ${{ secrets.CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY }}
+        if: env.HAS_UPDATE_KEY == 'true'
+        run: |
+          V=${{ steps.meta.outputs.version }}
+          node desktop-player/build/make-update-manifest.js --version "$V" --base-url "${{ steps.meta.outputs.base }}" \
+            --win "artifacts/ClinicSignageSetup-$V.exe" \
+            --mac-arm64 "artifacts/ClinicSignagePlayer-$V-mac-arm64.zip" \
+            --mac-x64 "artifacts/ClinicSignagePlayer-$V-mac-x64.zip" \
+            --rollout "${{ inputs.rollout || '100' }}" --out artifacts/manifest.json
+      - name: R2 업로드 (선택)
+        if: vars.UPDATE_DOWNLOAD_BASE_URL != '' && env.HAS_R2 == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          V=${{ steps.meta.outputs.version }}
+          for f in artifacts/ClinicSignageSetup-$V.exe artifacts/ClinicSignagePlayer-$V-mac-*.zip; do
+            aws s3 cp "$f" "s3://${{ secrets.R2_BUCKET_NAME }}/desktop/$V/$(basename "$f")" \
+              --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
+          done
+      - name: GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-v${{ steps.meta.outputs.version }}
+          name: Clinic Signage Player ${{ steps.meta.outputs.version }}
+          files: artifacts/*
+          fail_on_unmatched_files: false
+      - name: 매니페스트 배포 (자동 업데이트 시작)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_manifest && hashFiles('artifacts/manifest.json') != ''
+        run: |
+          mkdir -p desktop-update
+          cp artifacts/manifest.json desktop-update/manifest.json
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add desktop-update/manifest.json
+          git commit -m "desktop player ${{ steps.meta.outputs.version }} update manifest"
+          git push origin HEAD:main
