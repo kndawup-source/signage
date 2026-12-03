@@ -44,6 +44,9 @@
   const {blockedReleaseVersion,blockedReleaseAt}=(()=>{try{const q=new URL(location.href).searchParams,v=q.get('_player_release'),at=Number(q.get('_reload'))||0;return v&&/^\d+\.\d+\.\d+$/.test(v)?{blockedReleaseVersion:v,blockedReleaseAt:at}:{blockedReleaseVersion:null,blockedReleaseAt:0};}catch(_){return {blockedReleaseVersion:null,blockedReleaseAt:0};}})();
 
   const revokedKey=`clinic-signage:confirmed-revoked:${key||'none'}`;
+  const legacyRevokedKey=`clinic-signage:revoked:${key||'none'}`;
+  let legacyRevocationPending=false;
+  try{legacyRevocationPending=localStorage.getItem(legacyRevokedKey)==='1';}catch(_){}
   let credentialRevoked=false;
   try{credentialRevoked=localStorage.getItem(revokedKey)==='1';}catch(_){}
   const pauseStorageKey=`clinic-signage:admin-pause:${key||'none'}`;
@@ -378,7 +381,7 @@
     return true;
   }
   async function verifiedOfflineReadyState(){
-    if(credentialRevoked)return null;
+    if(credentialRevoked||legacyRevocationPending)return null;
     const cached=offlineReadyState();
     if(!cached?.playlist?.length||!('caches' in window))return null;
     try{
@@ -1333,6 +1336,7 @@
         throw new Error('TV 상태 미확인 · 연결 유지 및 재시도');
       }
       if(!data)return;
+      if(legacyRevocationPending){legacyRevocationPending=false;if(!PREVIEW)try{localStorage.removeItem(legacyRevokedKey);}catch(_){}}
       rememberRoomPause(data);
       updateServerClock(data.server_time,requestStarted,Date.now());
       if(lastNonce===null)lastNonce=data.room.reload_nonce;
@@ -1414,6 +1418,7 @@
   }
   async function loadSaved(){
     if(credentialRevoked){stopRevokedPlayer();return;}
+    if(legacyRevocationPending){root.innerHTML='<div class="player-message">이전 연결 해제 기록 확인 중 · 관리자 확인 필요</div>';return;}
     try{
       const saved=readJsonStorage(savedKey),offline=await verifiedOfflineReadyState();
       const initial=withRoomPause((!navigator.onLine&&offline)||saved||offline);
@@ -1431,7 +1436,7 @@
     await cache.put(url,response);const keys=await cache.keys();await Promise.all(keys.filter(r=>r.url!==new URL(url,location.href).href).map(r=>cache.delete(r)));return true;
   }
   async function playEmergencyCached(){
-    if(credentialRevoked||state?.room?.paused)return false;
+    if(credentialRevoked||legacyRevocationPending||state?.room?.paused)return false;
     const url=emergencyUrl();if(!url||!('caches' in window))return false;
     try{
       const cache=await caches.open(EMERGENCY_CACHE),response=await cache.match(url);if(!response)return false;

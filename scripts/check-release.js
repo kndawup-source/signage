@@ -83,5 +83,16 @@ for(const f of ['.gitignore','js/site-catalog.js','supabase/v2.36.0-site-catalog
  if(/catch\(_\)\{\}\}\s*\n?\s*await self\.skipWaiting/.test(sw)&&/for\(const url of \[\.\.\.SHELL/.test(sw))errors.push('player-sw.js must not ignore shell download failures');
 }
 for(const f of ['supabase/v2.36.9-desktop-player-1.2.2.sql','supabase/v2.36.9-desktop-player-1.2.3.sql','supabase/v2.36.9-desktop-player-1.2.4.sql','supabase/v2.36.9-desktop-player-1.2.7.sql','desktop-player/src/update-keys.json','.github/workflows/windows-installer.yml']){if(!fs.existsSync(path.join(root,f)))errors.push('Missing required release file: '+f);}
+// Validate the exact ordered migration tail in one preflight, before running individual tests.
+{
+ const names=['schema.sql','v2.36.9-video-delete-scoped.sql','v2.36.9-desktop-player-1.2.2.sql','v2.36.9-desktop-player-1.2.3.sql','v2.36.9-desktop-player-1.2.4.sql','v2.36.9-desktop-player-1.2.7.sql','v2.36.9-audio-control.sql','v2.36.9-stability-1.2.9.sql'];
+ const paths=names.map(n=>path.join(root,'supabase',n));
+ const missing=paths.filter(p=>!fs.existsSync(p));
+ for(const p of missing)errors.push('Missing schema-chain file: '+path.relative(root,p));
+ if(!missing.length){
+   const [schema,...migrations]=paths.map(p=>fs.readFileSync(p,'utf8'));
+   if(!schema.endsWith(migrations.join('')))errors.push('Schema migration tail mismatch: restore schema.sql and the complete ordered v2.36.9 migration set from the same release');
+ }
+}
 if(errors.length){console.error('Deployment consistency FAILED:\n'+errors.join('\n'));process.exit(1);}
 console.log(`Deployment consistency OK: ${version}`);

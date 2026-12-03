@@ -36,8 +36,6 @@
     if(t.cat!=='issue')return '';
     const h=healthOf(r),st=r.player_status||{};
     if(h==='offline')return '연결 안 됨';
-    const upd=playerUpdateState(st);
-    if(upd?.issue)return upd.label;
     if(st.offline_cache_error)return '캐시 오류';
     if(Number(st.failed_video_count||0)>0)return `재생 실패 ${Number(st.failed_video_count||0)}건`;
     if(st.error)return String(st.error).slice(0,50);
@@ -51,7 +49,8 @@
       .map(x=>`${String(x.title||x.id||'영상').slice(0,60)} (${String(x.code||'오류').slice(0,40)})`);
     const preparing=st.pending_hash&&st.pending_hash!==st.active_hash?
       `새 목록 준비 ${done}/${pending}`:'새 목록 대기 없음';
-    return [preparing,st.offline_cache_error||'',...failures].filter(Boolean).join(' · ');
+    const upd=playerUpdateState(st);
+    return [preparing,upd?`${upd.label} · ${upd.detail}`:'',st.offline_cache_error||'',...failures].filter(Boolean).join(' · ');
   }
   const isOnline=(r)=>isRemoteDisplay(r)&&Boolean(r.last_seen_at)&&!isOffline(r);
 
@@ -79,8 +78,8 @@
     const online=rooms.filter(isOnline).length;
     const offline=rooms.filter(isOffline).length;
     const manual=rooms.filter(isManual).length;
-    const risk=loadRisk(online);
-    return {total:rooms.length,issues:issues.length,issueRooms:issues,online,offline,manual,risk};
+    const risk=loadRisk(online),updates=rooms.filter(r=>!isManual(r)&&playerUpdateState(r.player_status)?.issue).length;
+    return {updates,total:rooms.length,issues:issues.length,issueRooms:issues,online,offline,manual,risk};
   }
   function floorRows(site){
     const groups=siteGroups(site.id), byId=new Map(groups.map(g=>[g.id,g])), spaces=new Map(state.spaces.filter(s=>s.site_id===site.id).map(s=>[s.id,s])),floors=new Map();
@@ -185,9 +184,9 @@
 
   function renderSiteSummary(site){
     const stats=siteStats(site),isActive=site.active!==false,floors=floorRows(site);
-    const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.map(r=>esc(r.name||'TV')).join(' · ')}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
+    const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.slice(0,30).map(r=>esc(r.name||'TV')).join(' · ')}${f.rooms.length>30?' · 외 '+(f.rooms.length-30)+'대':''}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
     return `<aside class="superadmin-site-summary">
-      <div class="sa-detail-status"><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span></div>
+      <div class="sa-detail-status"><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span>${isActive&&stats.updates?`<span class="sa-update-count">업데이트 확인 <b>${stats.updates}대</b></span>`:''}</div>
       ${stats.issues&&isActive?`<div class="superadmin-attention has-issue"><b>${esc(issueHeadline(stats))}</b></div>`:''}
       <div class="superadmin-floor-summary"><div class="superadmin-subhead"><b>층별 TV 현황</b><small>전체 등록 층</small></div>${legend()}${floorHtml||'<p class="muted">등록된 층 또는 TV가 없습니다.</p>'}</div>
       <details class="superadmin-maintenance"><summary><b>TV 진단 상세</b></summary><div class="superadmin-maintenance-body">${siteRooms(site.id).map(r=>`<p><b>${esc(r.name||'TV')}</b> · ${esc(roomDiagnosticSummary(r))}</p>`).join('')||'TV 없음'}</div></details>

@@ -316,7 +316,7 @@
   // ---- TV 상태 공통 판정 (병원 관리자 대시보드·층별 화면·TV 상세·상태 필터·슈퍼어드민이 모두 이 함수만 사용) ----
   // 상세 상태(key)와 다섯 가지 분류(cat) 중 하나를 돌려준다.
   //   live 정상 송출 / standby 대기 중(운영시간 외·일시정지·재생 대기) / unpaired 미연결(한 번도 보고한 적 없음)
-  //   issue 확인 필요(오프라인·오류·지연·업데이트 문제) / manual 직접 관리(자동 판정 대상 아님 → 장애 집계에서 제외)
+  //   issue 확인 필요(오프라인·오류·지연) / manual 직접 관리(자동 판정 대상 아님 → 장애 집계에서 제외)
   const TV_CATEGORY_LABEL = Object.freeze({ live: '정상 송출', standby: '대기 중', unpaired: '미연결', issue: '확인 필요', manual: '직접 관리' });
   const TV_CATEGORY_ORDER = Object.freeze(['live', 'standby', 'unpaired', 'issue', 'manual']);
   function tvEverReported(room) {
@@ -360,8 +360,6 @@
     }
     if (st.online === false) return make('issue', 'delayed', '네트워크 확인');
     if (st.visibility_state === 'hidden') return make('issue', 'delayed', '탭 숨김');
-    const upd = playerUpdateState(st);
-    if (upd?.issue) return make('issue', 'update', upd.label);
     if (ack?.status === 'error' || ack?.status === 'unconfirmed' || h === 'error' || h === 'recovering' || st.error || st.offline_cache_error || Number(st.failed_video_count || 0) > 0) return make('issue', 'error', '오류');
     if (h === 'delayed') return make('issue', 'delayed', '상태 확인 지연');
     if (st.mode === 'closed' || play === 'closed') return make('standby', 'idle', '운영시간 외');

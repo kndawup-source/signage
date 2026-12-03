@@ -4,7 +4,7 @@
   const key=new URLSearchParams(location.search).get('key');
   if(!root||!key)return;
   const revokedKey=`clinic-signage:confirmed-revoked:${key}`;
-  try{if(localStorage.getItem(revokedKey)==='1')return;}catch(_){}
+  try{if(localStorage.getItem(revokedKey)==='1'||localStorage.getItem(`clinic-signage:revoked:${key}`)==='1')return;}catch(_){}
   const pauseStorageKey=`clinic-signage:admin-pause:${key}`;
   const preview=new URLSearchParams(location.search).get('preview')==='1';
   const savedKey=`clinic-signage:last-state:${key}`;

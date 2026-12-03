@@ -428,7 +428,6 @@
     if(r.paused||play==='paused')return {label:'일시정지',detail:'TV가 일시정지 상태입니다.',action:'TV 일시정지 설정을 확인하세요.'};
     if(s.error||play==='error'||Number(s.failed_video_count||0)>0)return {label:'영상 재생 오류',detail:String(s.error||'일부 영상이 재생되지 않았습니다.').slice(0,140),action:'영상 파일·재생목록·코덱을 확인하세요.'};
     if(s.offline_cache_error)return {label:'영상 다운로드·캐시 문제',detail:String(s.offline_cache_error).slice(0,140),action:'영상 주소, 디스크 여유 공간, 인터넷 속도를 확인하세요.'};
-    if(s.update_error)return {label:'업데이트 오류',detail:String(s.update_error).slice(0,140),action:'플레이어 업데이트 및 네트워크 상태를 확인하세요.'};
     if(play==='loading')return {label:'영상 준비 중',detail:'플레이어가 영상을 준비하는 중입니다.',action:'오래 지속되면 캐시와 파일 접근을 확인하세요.'};
     if(play==='stopped')return {label:'플레이어 중지 보고',detail:'플레이어가 종료 상태를 보고했습니다.',action:'브라우저와 자동 실행 프로그램을 확인하세요.'};
     if(['playing','emergency'].includes(play))return {label:'재생 중 보고',detail:'플레이어는 재생 중으로 보고했습니다. 실제 화면 출력 여부는 원격으로 확정할 수 없습니다.',action:'화면이 보이지 않으면 모니터 입력·창 겹침을 확인하세요.'};
@@ -673,8 +672,6 @@
     if(h==='offline')return `${diagnosis.label} · ${lastReportLabel(r)}`;
     if(st.online===false||st.visibility_state==='hidden'||(st.visibility_state==='visible'&&st.window_focused===false&&!desktopIsFresh(r)))return diagnosis.label;
     if(String(st.playback_state||'').toLowerCase()==='stopped')return `플레이어 연결 종료 · ${lastReportLabel(r)}`;
-    const upd=playerUpdateState(st);
-    if(upd?.issue)return `${upd.label} · ${upd.detail}`;
     if(st.offline_cache_error)return '캐시 오류';
     if(Number(st.failed_video_count||0)>0)return `재생 실패 ${Number(st.failed_video_count||0)}개 건너뜀`;
     if(st.error)return String(st.error).slice(0,60);
@@ -682,7 +679,6 @@
     if(h==='delayed')return `상태 보고 지연 · ${lastReportLabel(r)}`;
     if(ack?.status==='pending')return `영상 변경 확인 중 · ${lastReportLabel(r)}`;
     if(st.mode==='closed')return '운영시간 외';
-    if(upd?.key==='pending')return `${upd.label} · ${lastReportLabel(r)}`;
     return lastReportLabel(r);
   }
   const priorityLabel=(v)=>({broadcast:'전체',broadcast_schedule:'예약',manual:'개별',group:'층·구역',group_schedule:'예약',patient:'개별',session:'개별',default:'기본',emergency:'비상',closed:'운영시간 외'})[String(v||'').toLowerCase()]||'기본';
@@ -875,6 +871,11 @@
     const ungrouped=state.rooms.filter(r=>!r.group_id);if(ungrouped.length)out.push({id:'ungrouped',name:'미분류',rooms:ungrouped});
     return out.filter(g=>g.rooms.length||g.id!=='ungrouped');
   }
+  function updateBadge(r){
+    if(displayControlMode(r)==='manual')return '';
+    const u=playerUpdateState(r.player_status);
+    return u?`<span class="tv-update-badge ${u.issue?'needs-update':'pending-update'}" title="${esc(u.detail)}">${esc(u.label)}</span>`:'';
+  }
   const visibleTvStatus=(status)=>status.cat==='live'?status.catLabel:`${status.catLabel} · ${status.label}`;
   // 목록 배지: 분류는 항상, 상세 사유는 넓은 화면에서만 표시(좁은 화면 잘림 방지)
   const tvBadgeHtml=(status)=>status.cat==='live'?esc(status.catLabel):`${esc(status.catLabel)}<span class="st-detail"> · ${esc(status.label)}</span>`;
@@ -965,16 +966,16 @@
     ).join('')}</div>${hospitalStatusFilterMarkup()}`;
   }
   let floorBulkBusy=false;
-  function floorQuickTvList(rooms,unassigned=false){
+  function floorQuickTvList(rooms,unassigned=false,legacy=false){
     rooms=[...rooms].sort(layoutRoomSort);
     if(!rooms.length)return '<div class="floor-ops-empty">이 층에는 등록된 TV가 없습니다. 설정에서 TV를 추가하세요.</div>';
-    return `<section class="floor-ops-tv-section"><div class="floor-ops-tv-heading"><h3>${unassigned?"층 미지정 TV":"이 층의 TV"}</h3>${unassigned?"<small>층을 지정하지 않아도 송출을 관리할 수 있습니다.</small>":"<small>≡ 손잡이를 끌어 순서 변경</small>"}</div><div class="floor-tv-tools"><input type="search" id="floorTvSearch" placeholder="TV 이름 검색" aria-label="TV 검색"><select id="floorTvFilter" aria-label="상태 필터"><option value="">전체 상태</option>${TV_CAT_ORDER.map(c=>`<option value="${c}">${TV_CAT_LABEL[c]}</option>`).join('')}</select><label><input type="checkbox" id="floorTvSelectAll"> 전체 선택</label><select id="floorTvBulkPlaylist" aria-label="재생목록"><option value="">재생목록 선택</option>${state.playlists.filter(p=>p.active!==false&&(p.site_id==null||p.site_id===targetSiteId)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small" type="button" id="floorTvApply">일괄 적용</button><button class="btn small" type="button" id="floorTvReload">선택 TV 새로고침</button>${dbFeature('desktop_control_v1')?'<button class="btn small" id="floorTvPause">선택 TV 일시정지</button><button class="btn small" id="floorTvResume">선택 TV 재개</button>':''}${dbFeature('audio_control_v1')?'<button type="button" class="btn small" id="floorTvMute">선택 TV 음소거</button><button type="button" class="btn small" id="floorTvUnmute">선택 TV 음소거 해제</button>':''}</div><div class="floor-ops-tv-grid" ${unassigned?"":"data-tv-sort-list"}>${rooms.map(r=>{
+    return `<section class="floor-ops-tv-section"><div class="floor-ops-tv-heading"><h3>${unassigned&&!legacy?"층 미지정 TV":"이 층의 TV"}</h3>${legacy?"<small>기존 그룹 TV · 송출 관리 가능</small>":unassigned?"<small>층을 지정하지 않아도 송출을 관리할 수 있습니다.</small>":"<small>≡ 손잡이를 끌어 순서 변경</small>"}</div><div class="floor-tv-tools"><div class="floor-tv-filter-row"><input type="search" id="floorTvSearch" placeholder="TV 이름 검색" aria-label="TV 검색"><select id="floorTvFilter" aria-label="상태 필터"><option value="">전체 상태</option>${TV_CAT_ORDER.map(c=>`<option value="${c}">${TV_CAT_LABEL[c]}</option>`).join('')}</select></div><div class="floor-tv-selection-row"><label><input type="checkbox" id="floorTvSelectAll"> 전체 선택</label><select id="floorTvBulkPlaylist" aria-label="재생목록"><option value="">재생목록 선택</option>${state.playlists.filter(p=>p.active!==false&&(p.site_id==null||p.site_id===targetSiteId)).map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select><button class="btn small" type="button" id="floorTvApply">일괄 적용</button></div><div class="floor-tv-command-row"><button class="btn small" type="button" id="floorTvReload">선택 TV 새로고침</button>${dbFeature('desktop_control_v1')?'<button class="btn small" id="floorTvPause">선택 TV 일시정지</button><button class="btn small" id="floorTvResume">선택 TV 재개</button>':''}${dbFeature('audio_control_v1')?'<button type="button" class="btn small" id="floorTvMute">선택 TV 음소거</button><button type="button" class="btn small" id="floorTvUnmute">선택 TV 음소거 해제</button>':''}</div></div><div class="floor-ops-tv-grid" ${unassigned?"":"data-tv-sort-list"}>${rooms.map(r=>{
       const st=roomDisplayStatus(r),current=currentVideoForRoom(r),manual=displayControlMode(r)==='manual';
       // Existing roomCard is reused in-place, so video ordering and save handlers
       // are not duplicated or reimplemented. Its summary is visually hidden here.
       const controls=roomCard(r).replace('<details class="monitor-room ', '<details open class="monitor-room ');
       return `<details class="floor-ops-tv status-${st.key} cat-${st.cat}" data-tv-id="${esc(r.id)}">
-        <summary class="floor-ops-tv-summary"><input type="checkbox" data-floor-tv-select="${esc(r.id)}" aria-label="${esc(r.name)} 선택">${unassigned?'<span aria-hidden="true"></span>':`<button type="button" class="floor-tv-drag-handle" data-tv-drag-handle aria-label="${esc(r.name)} 순서 이동. 방향키 위아래로도 이동 가능" title="끌어서 TV 순서 변경" draggable="false">⠿</button>`}<span class="floor-ops-tv-main"><b>${esc(r.name)}</b><span class="floor-ops-video" data-ops-video="${esc(r.id)}">${esc(manual?'현장 수동 운영':currentVideoTitle(r))}</span></span><span class="floor-ops-state status-${st.key} cat-${st.cat}" data-ops-state="${esc(r.id)}" title="${esc(visibleTvStatus(st))}">${tvBadgeHtml(st)}</span><span class="floor-ops-expand" aria-hidden="true">⌄</span></summary>
+        <summary class="floor-ops-tv-summary"><input type="checkbox" data-floor-tv-select="${esc(r.id)}" aria-label="${esc(r.name)} 선택">${unassigned?'<span aria-hidden="true"></span>':`<button type="button" class="floor-tv-drag-handle" data-tv-drag-handle aria-label="${esc(r.name)} 순서 이동. 방향키 위아래로도 이동 가능" title="끌어서 TV 순서 변경" draggable="false">⠿</button>`}<span class="floor-ops-tv-main"><b>${esc(r.name)}</b><span class="floor-ops-video" data-ops-video="${esc(r.id)}">${esc(manual?'현장 수동 운영':currentVideoTitle(r))}</span><span class="tv-update-slot" data-tv-update="${esc(r.id)}">${updateBadge(r)}</span></span><span class="floor-ops-state status-${st.key} cat-${st.cat}" data-ops-state="${esc(r.id)}" title="${esc(visibleTvStatus(st))}">${tvBadgeHtml(st)}</span><span class="floor-ops-expand" aria-hidden="true">⌄</span></summary>
         <div class="floor-ops-tv-expanded"><p class="floor-ops-reason" data-ops-reason="${esc(r.id)}">${esc(roomIssueReason(r)||' ')}</p>
           <div class="floor-tv-manage-actions" style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;margin:4px 0 12px;background:var(--panel,#f7f8fb);border:1px solid var(--line,#e5e7eb);border-radius:12px;">
             <span style="flex:1;min-width:170px;font-size:12px;color:var(--muted,#64748b);">TV 설정 변경 · ${roomMapPlaced(r)?'도면에 배치됨':'도면 미배치'} · ID ${esc(String(r.id).slice(0,8))}</span>
@@ -1126,6 +1127,7 @@
     requestAnimationFrame(()=>item.scrollIntoView({behavior:'smooth',block:'center'}));
     return true;
   }
+  function isCanonicalFloor(g){return g?.kind==='floor'&&SignageFloor.number(g.floor_number)!==null;}
   function displayFloorGroups(groups=state.groups){
     const byFloor=new Map();
     // Prefer a canonical floor record over legacy numeric groups. No DB reassignment.
@@ -1142,11 +1144,12 @@
     if(!selectedFloorId){const firstIssue=floors.find(g=>(g.rooms||state.rooms.filter(r=>r.group_id===g.id)).some(r=>tvCat(r)==='issue'));selectedFloorId=(firstIssue||floors[0]).id;}
     const selected=floors.find(g=>g.id===selectedFloorId)||floors[0];
     const isUnassigned=selected.id===UNASSIGNED_FLOOR_ID;
+    const legacyOnly=!isUnassigned&&!isCanonicalFloor(state.groups.find(g=>g.id===selected.id));
     const floorLayout=floors.length===1?'single-floor':floors.length<=3?'few-floors':'many-floors';
     return `<section class="hospital-building-dashboard hospital-unified-ops ${floorLayout}"><div class="hospital-building-console"><div class="hospital-floor-console-card">
-      <div class="hospital-floor-console-title"><div><h2>${floors.length===1?'병원 TV 현황':'층별 TV'}</h2><p>${floors.length===1?'도면에서 TV를 누르면 영상과 상태를 확인할 수 있습니다.':'층별 TV 위치와 송출 상태를 확인합니다.'}</p><div class="floor-status-legend" aria-label="상태 점 범례">${TV_CAT_ORDER.map(cat=>`<span><i class="${cat}"></i>${TV_CAT_LABEL[cat]}</span>`).join('')}</div></div><div class="hospital-floor-fast-actions" ${isUnassigned?'hidden style="display:none"':''}><button type="button" class="btn small" data-ops-quick-add="space">+ 공간·TV</button><button type="button" class="btn small primary" data-ops-quick-add="display">+ TV 추가</button><button type="button" class="btn ${layoutPanelOpen?'primary':''} hospital-layout-edit-toggle" data-ops-layout-toggle aria-expanded="${layoutPanelOpen?'true':'false'}">${layoutPanelOpen?'보기로 돌아가기':'도면에서 배치 수정'}</button></div></div>
+      <div class="hospital-floor-console-title"><div><h2>${floors.length===1?'병원 TV 현황':'층별 TV'}</h2><p>${floors.length===1?'도면에서 TV를 누르면 영상과 상태를 확인할 수 있습니다.':'층별 TV 위치와 송출 상태를 확인합니다.'}</p><div class="floor-status-legend" aria-label="상태 점 범례">${TV_CAT_ORDER.map(cat=>`<span><i class="${cat}"></i>${TV_CAT_LABEL[cat]}</span>`).join('')}</div></div><div class="hospital-floor-fast-actions" ${isUnassigned||legacyOnly?'hidden style="display:none"':''}><button type="button" class="btn small" data-ops-quick-add="space">+ 공간·TV</button><button type="button" class="btn small primary" data-ops-quick-add="display">+ TV 추가</button><button type="button" class="btn ${layoutPanelOpen?'primary':''} hospital-layout-edit-toggle" data-ops-layout-toggle aria-expanded="${layoutPanelOpen?'true':'false'}">${layoutPanelOpen?'보기로 돌아가기':'도면에서 배치 수정'}</button></div></div>
       <div class="hospital-floor-console-grid">${floors.length===1?'':`<div class="hospital-floor-list" role="group" aria-label="층 선택">${floors.map(staffBuildingFloor).join('')}</div>`}
-      <div class="hospital-floor-ops-content">${isUnassigned?floorQuickTvList(selected.rooms,true):layoutPanelOpen?operationsLayoutEditorMarkup():`${staffFloorPanelMarkup(selected)}${floorQuickTvList(selected.rooms||state.rooms.filter(r=>r.group_id===selected.id))}`}</div></div>
+      <div class="hospital-floor-ops-content">${isUnassigned?floorQuickTvList(selected.rooms,true):legacyOnly?`<div class="hospital-layout-setup"><b>정식 층 등록 필요 · ${selected.floor_number}층</b><p>기존 TV의 송출 관리는 가능합니다. 도면 및 공간 편집은 정식 층 등록 후 이용하세요.</p>${structureSetupMarkup()}</div>${floorQuickTvList(selected.rooms,true,true)}`:layoutPanelOpen?operationsLayoutEditorMarkup():`${staffFloorPanelMarkup(selected)}${floorQuickTvList(selected.rooms||state.rooms.filter(r=>r.group_id===selected.id))}`}</div></div>
     </div></div></section>`;
   }
 
@@ -1362,6 +1365,7 @@
   }
   function tvLocationMarkup(r){
     const g=state.groups.find(x=>x.id===selectedFloorId)||state.groups.find(x=>x.id===canonicalFloorGroupIdForRoom(r));
+    if(!isCanonicalFloor(g))return '';
     const spaces=state.floorSpaces.filter(sp=>sp.group_id===g?.id);if(!spaces.length)return '';
     return `<div class="map-existing-link"><label>도면 위치<select data-tv-space-select="${esc(r.id)}"><option value="">공간 선택</option>${spaces.map(sp=>`<option value="${esc(sp.id)}"${resolvedMapSpace(r)?.id===sp.id?' selected':''}>${esc(sp.name)}</option>`).join('')}</select></label><button type="button" class="btn small" data-tv-space-save="${esc(r.id)}">위치 저장</button></div>`;
   }
@@ -2296,7 +2300,7 @@
     if(displayControlMode(r)==='manual')return '';
     if(typeof r.force_mute!=='boolean'||!Number.isInteger(r.volume))return '<div class="staff-tv-overlay-settings"><b>소리 설정</b><small>소리 설정용 DB 업데이트가 필요합니다.</small></div>';
     const id=esc(r.id),volume=Math.max(0,Math.min(100,r.volume));
-    return `<div class="staff-tv-overlay-settings tv-audio-settings"><div class="staff-tv-overlay-heading"><b>소리 설정</b><small>${r.force_mute?'음소거 중':volume===0?'볼륨 0%':'설정 볼륨 '+volume+'%'} · 영상은 계속 재생됩니다.</small></div><div class="staff-tv-overlay-row"><button type="button" class="btn small" data-tv-audio-mute="${id}" data-mute="${!r.force_mute}" aria-pressed="${r.force_mute}">${r.force_mute?'음소거 해제':'음소거'}</button><label>볼륨 (%) <input type="number" min="0" max="100" step="1" inputmode="numeric" value="${volume}" data-tv-audio-volume="${id}" aria-label="TV 볼륨 (%)"></label><button type="button" class="btn small" data-tv-audio-save="${id}">저장</button></div><small>음소거를 해제하면 저장된 볼륨으로 돌아갑니다. 설정은 TV 연결 시 반영됩니다.</small></div>`;
+    return `<div class="staff-tv-overlay-settings tv-audio-settings"><div class="staff-tv-overlay-heading"><b>소리 설정</b><small>${r.force_mute?'음소거 중':volume===0?'볼륨 0%':'설정 볼륨 '+volume+'%'} · 영상은 계속 재생됩니다.</small></div><div class="tv-audio-mute-row"><span>음소거</span><button type="button" class="btn small" data-tv-audio-mute="${id}" data-mute="${!r.force_mute}" aria-pressed="${r.force_mute}">${r.force_mute?'음소거 해제':'음소거'}</button></div><div class="staff-tv-overlay-row tv-audio-volume-row"><label><span>볼륨 (%)</span><input type="number" min="0" max="100" step="1" inputmode="numeric" value="${volume}" data-tv-audio-volume="${id}" aria-label="TV 볼륨 (%)"></label><button type="button" class="btn small primary" data-tv-audio-save="${id}">저장</button></div><small>음소거를 해제하면 저장된 볼륨으로 돌아갑니다. 설정은 TV 연결 시 반영됩니다.</small></div>`;
   }
   async function setSelectedAudio(ids,mute,volume=null){
     if(!ids.length)return toast('원격 관리 TV를 선택하세요.','error');
@@ -2312,7 +2316,7 @@
     void setSelectedAudio([b.dataset.tvAudioSave],null,v);
   },true);
   function displayModeSettingsHtml(r){
-    return `<div class="staff-tv-overlay-settings"><div class="staff-tv-overlay-heading"><b>운영 방식</b><small>원격 관리로 변경하면 TV 연결 및 송출 제어 메뉴가 나타납니다.</small></div><div class="staff-tv-overlay-row"><select data-tv-control-mode="${esc(r.id)}" aria-label="${esc(r.name)} 운영 방식">${CONTROL_MODES.map(([v,l])=>`<option value="${v}"${v===displayControlMode(r)?' selected':''}>${esc(l)}</option>`).join('')}</select><button type="button" class="btn small" data-tv-control-save="${esc(r.id)}">변경</button></div></div>`;
+    return `<div class="staff-tv-overlay-settings"><div class="staff-tv-overlay-heading"><b>운영 방식</b><small>${displayControlMode(r)==='manual'?'원격 관리로 변경하면 TV 연결 및 송출 제어 메뉴가 나타납니다.':'현재 '+esc(displayControlLabel(r))+' 중입니다.'}</small></div><div class="staff-tv-overlay-row"><select data-tv-control-mode="${esc(r.id)}" aria-label="${esc(r.name)} 운영 방식">${CONTROL_MODES.map(([v,l])=>`<option value="${v}"${v===displayControlMode(r)?' selected':''}>${esc(l)}</option>`).join('')}</select><button type="button" class="btn small" data-tv-control-save="${esc(r.id)}">변경</button></div></div>`;
   }
   async function changeDisplayMode(roomId,button){
     const r=roomById(roomId),select=button?.parentElement?.querySelector('[data-tv-control-mode]');
@@ -2399,7 +2403,7 @@
       const room=roomById(btn.dataset.statusOpenRoom);
       if(!room)return;
       const n=physicalFloorForRoom(room);
-      const floor=state.groups.find(g=>g.kind==='floor'&&Number(g.floor_number)===n);
+      const floor=displayFloorGroups().find(g=>g.floor_number===n);
       if(n!==null&&!floor){toast('등록된 층을 확인해 주세요.','error');return;}
       if(layoutDraft||layoutDraftSaving){toast('배치 변경을 먼저 저장하거나 취소해 주세요.','error');return;}
       selectedFloorId=floor?.id||UNASSIGNED_FLOOR_ID;layoutPanelOpen=false;
@@ -2410,6 +2414,7 @@
     }));
 
     qsa('[data-ops-quick-add]').forEach(button=>button.addEventListener('click',()=>{
+      if(!isCanonicalFloor(state.groups.find(g=>g.id===selectedFloorId)))return toast('정식 층 등록 후 편집하세요.','error');
       const kind=button.dataset.opsQuickAdd;
       layoutPanelOpen=true;spaceEditorGroupId=selectedFloorId||state.groups.find(g=>g.kind==='floor')?.id||null;
       layoutEditMode=kind==='space'?'space':'display';if(kind==='space')combinedCreateMode='both';spaceRedrawId=null;layoutPlacementRoomId=null;layoutCopyOpen=false;
@@ -2420,12 +2425,14 @@
       });
     }));
     qsa('[data-ops-layout-toggle],[data-ops-layout-open]').forEach(b=>b.addEventListener('click',()=>{
+      if(selectedFloorId&&!isCanonicalFloor(state.groups.find(g=>g.id===selectedFloorId)))return toast('정식 층 등록 후 편집하세요.','error');
       if(layoutDraft&&!confirm('저장하지 않은 배치 변경을 취소할까요?'))return;layoutPanelOpen=b.hasAttribute('data-ops-layout-open')?true:!layoutPanelOpen;combinedPlacementQueue=[];combinedSourceSpaceId=null;
       if(layoutPanelOpen){spaceEditorGroupId=selectedFloorId||state.groups.find(g=>g.kind==='floor')?.id||null;layoutEditMode='display';spaceRedrawId=null;layoutPlacementRoomId=null;layoutCopyOpen=false;}
       renderPreservingUi(false);
       if(layoutPanelOpen)requestAnimationFrame(()=>qs('#hospitalLayoutWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'}));
     }));
     qs('[data-ops-go-layout]')?.addEventListener('click',()=>{
+      if(selectedFloorId&&!isCanonicalFloor(state.groups.find(g=>g.id===selectedFloorId))){tab='output';layoutPanelOpen=false;renderPreservingUi(false);return;}
       tab='videos';qs('#unifiedTvOperations')?.setAttribute('open','');layoutPanelOpen=true;spaceEditorGroupId=selectedFloorId||state.groups.find(g=>g.kind==='floor')?.id||null;layoutEditMode='display';spaceRedrawId=null;layoutPlacementRoomId=null;layoutCopyOpen=false;
       renderPreservingUi(false);requestAnimationFrame(()=>qs('#hospitalLayoutWorkspace')?.scrollIntoView({behavior:'smooth',block:'start'}));
     });
@@ -2686,6 +2693,7 @@
     qsa('[data-ops-state]').forEach(el=>{const r=roomById(el.dataset.opsState);if(!r)return;const s=roomDisplayStatus(r);el.className=`floor-ops-state status-${s.key} cat-${s.cat}`;el.title=visibleTvStatus(s);el.innerHTML=tvBadgeHtml(s);el.closest('.floor-ops-tv')?.setAttribute('class',`floor-ops-tv status-${s.key} cat-${s.cat}`);});
     qsa('[data-ops-video]').forEach(el=>{const r=roomById(el.dataset.opsVideo);if(r)el.textContent=displayControlMode(r)==='manual'?'현장 수동 운영':(currentVideoTitle(r));});
     state.rooms.forEach(repaintPlayerDiagnostics);
+    qsa('[data-tv-update]').forEach(el=>{const r=roomById(el.dataset.tvUpdate);if(r)el.innerHTML=updateBadge(r);});
     qsa('[data-ops-reason]').forEach(el=>{const r=roomById(el.dataset.opsReason);if(r)el.textContent=roomIssueReason(r)||' ';});
     const floorGroups=new Map(displayFloorGroups().map(g=>[String(g.id),g]));
     floorGroups.set(UNASSIGNED_FLOOR_ID,{rooms:unassignedFloorRooms()});

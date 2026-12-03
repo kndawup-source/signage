@@ -54,7 +54,9 @@ check('캐시 오류', { last_seen_at: ago(OPEN, 1), player_status: { playback_s
 check('보고 지연 8분', { last_seen_at: ago(OPEN, 8), player_status: { playback_state: 'playing' } }, OPEN, 'issue', 'delayed');
 check('PC 네트워크 끊김 보고', { last_seen_at: ago(OPEN, 1), player_status: { playback_state: 'playing', online: false } }, OPEN, 'issue', 'delayed');
 check('업데이트 대기 (정상)', { last_seen_at: ago(OPEN, 1), player_status: { playback_state: 'playing', update_pending_version: '2.35.86' } }, OPEN, 'live', 'live');
-check('배포 버전 불일치', { last_seen_at: ago(OPEN, 1), player_status: { playback_state: 'playing', update_error: 'version_mismatch:2.35.85->2.35.86' } }, OPEN, 'issue', 'update');
+check('배포 버전 불일치', { last_seen_at: ago(OPEN, 1), player_status: { playback_state: 'playing', update_error: 'version_mismatch:2.35.85->2.35.86' } }, OPEN, 'live', 'live');
+check('버전 불일치와 실제 재생 오류', {last_seen_at:ago(OPEN,1),player_status:{playback_state:'error',error:'decode',update_error:'version_mismatch:x'}},OPEN,'issue','error');
+check('버전 불일치와 오프라인', {last_seen_at:ago(OPEN,60),player_status:{playback_state:'playing',update_error:'version_mismatch:x'}},OPEN,'issue','offline');
 check('제어 적용 실패(ack)', playing(OPEN), OPEN, 'issue', 'error', { ack: { status: 'error' } });
 check('직접 관리 · 확인됨', { display_control_mode: 'manual', manual_check_status: 'checked' }, OPEN, 'manual', 'manual');
 check('직접 관리 · 확인 필요', { display_control_mode: 'manual' }, OPEN, 'manual', 'manual-warn');
