@@ -205,7 +205,7 @@
     return true;
   }
   let prerollBusy=false,prerolledIndex=-1,prerolledSlot=-1,frameWatchToken=0;
-  let offlineCacheTimer=null,offlineCacheSyncToken=0,offlineCacheBusy=false;
+  let offlineCacheTimer=null,offlineCacheTimerKey=null,offlineCacheSyncToken=0,offlineCacheBusy=false;
   let offlineCacheReady=false,offlineCacheCount=0,offlineCacheTotal=0,offlineCacheUpdatedAt=null,offlineCacheError=null;
   let offlineCacheNextRetryAt=0;
   // The currently playing playlist is never replaced by an unverified download.
@@ -610,15 +610,17 @@
     }catch(_){}
     return 0;
   }
+  function cancelOfflineCacheTimer(){
+    clearTimeout(offlineCacheTimer);offlineCacheTimer=null;offlineCacheTimerKey=null;
+  }
   function scheduleOfflinePlaylistCache(force=false){
-    if(credentialRevoked)return;
-    if(PREVIEW)return;
-    clearTimeout(offlineCacheTimer);
+    if(credentialRevoked||PREVIEW){cancelOfflineCacheTimer();return;}
     const target=downloadTargetState();
-    if(!navigator.onLine||!target?.playlist?.length||target?.mode==='closed')return;
-    if(pendingReadyForCommit()){maybeCommitAtBoundary();return;}
+    if(!navigator.onLine||!target?.playlist?.length||target?.mode==='closed'){cancelOfflineCacheTimer();return;}
+    if(pendingReadyForCommit()){cancelOfflineCacheTimer();maybeCommitAtBoundary();return;}
     const meta=readJsonStorage(OFFLINE_CACHE_META_KEY);
     if(!force&&meta?.ready&&meta?.playlist_signature===playlistSignature(target)){
+      cancelOfflineCacheTimer();
       // Browser quota eviction can remove media even if our metadata says ready.
       void verifiedOfflineReadyState().then(cached=>{
         if(!downloadTargetState()||playlistSignature(downloadTargetState())!==meta.playlist_signature)return;
@@ -631,8 +633,14 @@
         }else{offlineCacheReady=false;writeJsonStorage(OFFLINE_CACHE_META_KEY,{ready:false});scheduleOfflinePlaylistCache(true);}
       });return;
     }
+    // Polling must not postpone a pending download indefinitely. Only a new
+    // target or retry deadline may replace the existing timer.
+    const timerKey=JSON.stringify([playlistSignature(target),offlineCacheNextRetryAt]);
+    if(offlineCacheTimer!==null&&offlineCacheTimerKey===timerKey)return;
+    cancelOfflineCacheTimer();offlineCacheTimerKey=timerKey;
     const waitMs=Math.max(OFFLINE_CACHE_START_DELAY_MS,offlineCacheNextRetryAt-Date.now());
     offlineCacheTimer=setTimeout(()=>{
+      offlineCacheTimer=null;offlineCacheTimerKey=null;
       const el=activeVideoEl();
       // No bulk-download while the first/current video is waiting for network
       // or the next A/B slot is being prepared. If no known buffer window is
@@ -1190,7 +1198,7 @@
   async function renderFull({allowRecovery=true}={}){
     if(credentialRevoked||!state)return;
     clearTimeout(recoveryTimer);clearTimeout(syncStartTimer);cancelPreroll();
-    if(state.mode==='closed'){clearTimeout(offlineCacheTimer);offlineCacheSyncToken++;blankPlayer();root.classList.add('is-closed');qs('#playerBar')?.remove();return true;}
+    if(state.mode==='closed'){cancelOfflineCacheTimer();offlineCacheSyncToken++;blankPlayer();root.classList.add('is-closed');qs('#playerBar')?.remove();return true;}
     root.classList.remove('is-closed');
     const v=current();
     if(!v||!mediaUrl(v)){blankPlayer();renderBarsOnly();return;}
@@ -1313,7 +1321,8 @@
     credentialRevoked=true;
     if(!PREVIEW){try{localStorage.setItem(revokedKey,'1');[savedKey,OFFLINE_READY_KEY,OFFLINE_CACHE_META_KEY].forEach(k=>localStorage.removeItem(k));}catch(_){}}
     clearPosition();clearPendingPlaylist();offlineCacheSyncToken++;switchToken++;
-    [recoveryTimer,expireTimer,transitionTimer,syncStartTimer,offlineCacheTimer,statePollTimer,foregroundResumeTimer].forEach(clearTimeout);
+    [recoveryTimer,expireTimer,transitionTimer,syncStartTimer,statePollTimer,foregroundResumeTimer].forEach(clearTimeout);
+    cancelOfflineCacheTimer();
     state=null;emergencyPlaying=false;cancelPreroll();
     root.querySelectorAll('video').forEach(el=>{try{el.pause();el.removeAttribute('src');el.load();}catch(_){}});
     slots=[];clearEmergencyObjectUrl();
@@ -1406,7 +1415,7 @@
       if(pendingPlaylistState){clearPendingPlaylist();offlineCacheSyncToken++;}
       state=data;updatePlayerTabTitle(state);if(!emergencyPlaying)lastError=null;saveState();scheduleExpiry();scheduleTransition();
       if(state.mode!=='closed'){cacheEmergency().catch(()=>{});scheduleOfflinePlaylistCache(playlistChanged);}
-      else{clearPendingPlaylist();clearTimeout(offlineCacheTimer);offlineCacheSyncToken++;}
+      else{clearPendingPlaylist();cancelOfflineCacheTimer();offlineCacheSyncToken++;}
       subscribePlayerRealtime();
       lastStateSig=newStateSig;
       const meaningful=!fromPoll||playlistChanged||stateChanged||!syncedAt;
@@ -1861,7 +1870,7 @@
   window.addEventListener('focus',()=>{if(!backgrounded())onPlayerForeground();scheduleReport();void checkForPlayerUpdate();});
   window.addEventListener('blur',()=>{scheduleReport(200,false);});
   window.addEventListener('online',()=>{fetchState();scheduleOfflinePlaylistCache(true);void checkForPlayerUpdate(true);});
-  window.addEventListener('offline',()=>{clearPendingPlaylist();offlineCacheSyncToken++;void (async()=>{
+  window.addEventListener('offline',()=>{cancelOfflineCacheTimer();clearPendingPlaylist();offlineCacheSyncToken++;void (async()=>{
     const cached=await verifiedOfflineReadyState();
     if(!credentialRevoked&&state?.mode!=='closed'&&cached&&playlistSignature(cached)!==playlistSignature(state)&&
        (!activeVideoEl()?.dataset?.videoId||activeVideoEl()?.error)){
@@ -1881,7 +1890,7 @@
       void fetch(url,{method:'POST',keepalive:true,cache:'no-store',headers:{apikey:cfg.supabaseAnonKey,Authorization:`Bearer ${cfg.supabaseAnonKey}`,'Content-Type':'application/json'},body:JSON.stringify(payload)}).catch(()=>{});
     }catch(_){}
   });
-  window.addEventListener('beforeunload',()=>{clearTimeout(wakeRetryTimer);clearEmergencyObjectUrl();clearTimeout(realtimeFetchTimer);clearTimeout(statePollTimer);clearTimeout(reportTimer);clearTimeout(offlineCacheTimer);[realtimeDbChannel,roomBroadcastChannel].forEach(ch=>{if(ch)db?.removeChannel(ch);});});
+  window.addEventListener('beforeunload',()=>{clearTimeout(wakeRetryTimer);clearEmergencyObjectUrl();clearTimeout(realtimeFetchTimer);clearTimeout(statePollTimer);clearTimeout(reportTimer);cancelOfflineCacheTimer();[realtimeDbChannel,roomBroadcastChannel].forEach(ch=>{if(ch)db?.removeChannel(ch);});});
   setTimeout(()=>void checkForPlayerUpdate(true),8000);
   /* Fallback only: Realtime wake-ups are primary. Closed rooms back off to 10 minutes. */
   scheduleStatePoll();

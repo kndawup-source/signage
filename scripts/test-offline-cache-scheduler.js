@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const source=fs.readFileSync('js/player.js','utf8');
+const start=source.indexOf('  function cancelOfflineCacheTimer(){');
+const end=source.indexOf('  function playlistSignature(',start);
+assert.ok(start>=0&&end>start);
+let now=0, next=0, downloads=0;const timers=new Map();
+const target={mode:'default',playlist:[{id:'a'}],signature:'a'};
+const c=vm.createContext({offlineCacheTimer:null,offlineCacheTimerKey:null,offlineCacheNextRetryAt:0,credentialRevoked:false,PREVIEW:false,navigator:{onLine:true},downloadTargetState:()=>target,pendingReadyForCommit:()=>false,readJsonStorage:()=>null,OFFLINE_CACHE_META_KEY:'meta',playlistSignature:t=>t.signature,OFFLINE_CACHE_START_DELAY_MS:15000,Date:{now:()=>now},setTimeout:(fn,ms)=>{const id=++next;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),activeVideoEl:()=>({duration:6,paused:false,seeking:false,readyState:4}),confirmedPlaybackState:'playing',transitionInProgress:false,prerollBusy:false,syncOfflinePlaylistCache:()=>{downloads++;}});
+vm.runInContext(source.slice(start,end),c);
+const schedule=()=>c.scheduleOfflinePlaylistCache();
+function advance(to){for(;;){const pending=[...timers.entries()].sort((a,b)=>a[1].at-b[1].at)[0];if(!pending||pending[1].at>to)break;now=pending[1].at;timers.delete(pending[0]);pending[1].fn();}now=to;}
+schedule();for(const t of [4000,8000,12000]){advance(t);schedule();assert.equal(timers.size,1);}advance(15000);assert.equal(downloads,1,'polling must not defer download');
+schedule();advance(19000);target.signature='b';schedule();advance(30000);assert.equal(downloads,1,'old target cancelled');advance(34000);assert.equal(downloads,2);
+c.offlineCacheNextRetryAt=100000;schedule();advance(40000);schedule();advance(99999);assert.equal(downloads,2);advance(100000);assert.equal(downloads,3,'retry deadline respected');
+schedule();c.navigator.onLine=false;schedule();advance(120000);assert.equal(downloads,3);assert.equal(timers.size,0);
+c.navigator.onLine=true;schedule();c.credentialRevoked=true;schedule();advance(140000);assert.equal(downloads,3);assert.equal(timers.size,0);
+c.credentialRevoked=false;schedule();c.confirmedPlaybackState='paused';advance(155000);assert.equal(downloads,3);assert.equal(timers.size,1);c.confirmedPlaybackState='playing';advance(170000);assert.equal(downloads,4);
+console.log('PASS: offline cache timer survives polling; target changes, retry deadline, offline/revocation cancellation, playback gating');
