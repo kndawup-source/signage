@@ -8,6 +8,7 @@ const http = require('node:http');
 const ROOT = path.resolve(__dirname, '..', '..');
 const WEB_ROOT = path.resolve(ROOT, '..');
 const ELECTRON = require(path.join(ROOT, 'node_modules', 'electron'));
+const CURRENT_VERSION = require(path.join(ROOT, 'package.json')).version;
 const KEY = '33333333-3333-4333-8333-333333333333';
 
 function makeMedia(dir) {
@@ -22,6 +23,7 @@ function makeMedia(dir) {
   return dir;
 }
 
+const activeApps = new Set();
 let portSeq = 17300 + Math.floor(Math.random() * 500);
 class App {
   constructor({ userData, mediaDir, markerDir, env = {}, timing = {}, playlist, startOffline = false, breakPlayer = false, updaterTiming = {}, mode }) {
@@ -36,12 +38,13 @@ class App {
     this.logs = '';
     this.proc = spawn(ELECTRON, ['--no-sandbox', path.join(__dirname, 'harness.js')], {
       env: { ...process.env, E2E_CONFIG: JSON.stringify(cfg), CLINIC_SIGNAGE_E2E: '1', CLINIC_SIGNAGE_USER_DATA: userData,
-        CLINIC_SIGNAGE_DEV_TIMING: JSON.stringify(t), CLINIC_SIGNAGE_E2E_APP_VERSION: '1.2.3', CLINIC_SIGNAGE_E2E_PLATFORM: 'win32', ...env },
+        CLINIC_SIGNAGE_DEV_TIMING: JSON.stringify(t), CLINIC_SIGNAGE_E2E_APP_VERSION: CURRENT_VERSION, CLINIC_SIGNAGE_E2E_PLATFORM: 'win32', ...env },
       stdio: ['ignore', 'pipe', 'pipe']
     });
     this.proc.stdout.on('data', d => { this.logs += d; });
     this.proc.stderr.on('data', d => { this.logs += d; });
-    this.exited = new Promise(r => this.proc.on('exit', (code) => { this.exitCode = code; r(code); }));
+    activeApps.add(this);
+    this.exited = new Promise(r => this.proc.on('exit', (code) => { this.exitCode = code; activeApps.delete(this); r(code); }));
   }
   ctl(route, body = {}) {
     return new Promise((resolve, reject) => {
@@ -70,9 +73,11 @@ class App {
       return ok;
     }, timeout, 'video playing');
   }
-  async quit() { try { await this.ctl('/quit'); } catch (_) {} await Promise.race([this.exited, sleep(8000)]); if (this.exitCode === undefined) this.proc.kill('SIGKILL'); }
+  async quit() { try { await this.ctl('/quit'); } catch (_) {} await Promise.race([this.exited, sleep(8000)]); if (this.exitCode === undefined) { this.proc.kill('SIGKILL'); await this.exited; } }
   kill() { this.proc.kill('SIGKILL'); return this.exited; }
 }
+
+async function cleanupApps() { await Promise.allSettled([...activeApps].map(app => app.quit())); }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function waitFor(fn, timeout, what) {
@@ -90,4 +95,4 @@ function writeConfig(userData, cfg) {
   fs.writeFileSync(path.join(userData, 'player-config.json'), JSON.stringify({ baseUrl: 'https://signage.test', playerUrl: `https://signage.test/player.html?key=${KEY}`, deviceId: 'e2e-device-0123456789abcdef', autoStart: false, dailyReloadHour: 4, ...cfg }, null, 2));
 }
 
-module.exports = { App, waitFor, sleep, tmpDir, writeConfig, makeMedia, KEY, ROOT, WEB_ROOT };
+module.exports = { App, waitFor, sleep, tmpDir, writeConfig, makeMedia, KEY, ROOT, WEB_ROOT, CURRENT_VERSION, cleanupApps };

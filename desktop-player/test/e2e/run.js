@@ -8,20 +8,34 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { App, waitFor, sleep, tmpDir, writeConfig, makeMedia } = require('./lib');
+const { App, waitFor, sleep, tmpDir, writeConfig, makeMedia, WEB_ROOT, CURRENT_VERSION, cleanupApps } = require('./lib');
 const M = require('../../src/lib/update-manifest');
 
-const CUR = '1.2.3';   // 현재(설치된) 버전
-const NEXT = '1.2.4';  // 업데이트 대상 버전
+const CUR = CURRENT_VERSION;
+const [major, minor, patch] = CUR.split('.').map(Number);
+const NEXT = `${major}.${minor}.${patch + 1}`; // test-only future version
+const revisionMatch = /CLINIC_SIGNAGE_ASSET_REV\s*=\s*(\d+)/.exec(fs.readFileSync(path.join(WEB_ROOT, 'js/version.js'), 'utf8'));
+assert.ok(revisionMatch, 'web asset revision must exist');
+const ASSET_REV = Number(revisionMatch[1]);
 
-const MEDIA = makeMedia(path.join(require('node:os').tmpdir(), 'clinic-signage-e2e-media'));
+const MEDIA = makeMedia(tmpDir('clinic-signage-e2e-media-'));
 const results = [];
 const only = process.argv.slice(2);
 const scenarios = [];
 const scenario = (name, fn) => scenarios.push({ name, fn });
 
-async function cachedUrls(app) {
-  return app.exec(`caches.open('clinic-signage-playlist-media-v1').then(c => c.keys()).then(k => k.map(r => r.url))`);
+async function offlineCacheInfo(app) {
+  return app.exec(`(async()=>{const cache=await caches.open('clinic-signage-playlist-media-v1');const entries=await Promise.all((await cache.keys()).map(async r=>{const h=await cache.match(r);return {url:r.url,status:h?.status,length:Number(h?.headers.get('content-length')||0),partial:!!h?.headers.has('content-range')};}));const key=new URL(location.href).searchParams.get('key');let meta=null;try{meta=JSON.parse(localStorage.getItem('clinic-signage:offline-cache-meta:'+key)||'null');}catch(_){}return {entries,meta};})()`);
+}
+async function waitForOfflineCache(app) {
+  let last=null;
+  try {
+    return await waitFor(async()=>{last=await offlineCacheInfo(app);return last.meta?.ready===true&&['a','b'].every(n=>last.entries.some(e=>e.url.endsWith('/'+n+'.mp4')&&e.status===200&&!e.partial&&e.length===fs.statSync(path.join(MEDIA,n+'.mp4')).size));},60000,'영상 오프라인 캐시');
+  } catch(e) {
+    const requests=await app.ctl('/requests',{match:'pub-test.r2.dev'}).catch(()=>null);
+    e.message+=`\nCache diagnostics: ${JSON.stringify(last)}\nMedia requests: ${JSON.stringify(requests)}`;
+    throw e;
+  }
 }
 const playerState = (app) => app.exec(`(() => { const s = window.__CLINIC_SIGNAGE_PLAYER_STATE__; return s ? { state: s.state, expects: s.expects_playback, asset_rev: s.asset_rev } : null; })()`);
 function appLog(app) { return app.logs.split('\n').filter(l => /^\[20/.test(l)).slice(-40).join('\n'); }
@@ -42,8 +56,8 @@ scenario('online: 서비스워커 제어·영상 재생·오프라인 캐시·�
     assert.equal(p.sw, true, '서비스워커가 페이지를 제어');
     const ps = await waitFor(async () => { const x = await playerState(app); return x && x.state === 'playing' ? x : null; }, 20000, '명시적 재생 상태 playing');
     assert.equal(ps.expects, true);
-    assert.equal(ps.asset_rev, 2, '리소스 리비전 전달');
-    await waitFor(async () => { const u = await cachedUrls(app); return u.some(x => x.endsWith('/a.mp4')) && u.some(x => x.endsWith('/b.mp4')); }, 60000, '영상 오프라인 캐시');
+    assert.equal(ps.asset_rev, ASSET_REV, '리소스 리비전 전달');
+    await waitForOfflineCache(app);
     const rep = await waitFor(async () => (await app.ctl('/reports', { n: 1 }))[0], 20000, '상태 보고');
     assert.equal(rep.p_report.app_version, CUR);
     assert.equal(rep.p_key, '33333333-3333-4333-8333-333333333333');
@@ -58,7 +72,7 @@ scenario('online: 서비스워커 제어·영상 재생·오프라인 캐시·�
 scenario('offline: 인터넷 끊김 중 재생 지속·정기 새로고침 연기·강제 새로고침해도 캐시로 재생·복구 시 재생목록 동기화', async () => {
   await withApp({}, async (app) => {
     await app.playing(40000);
-    await waitFor(async () => { const u = await cachedUrls(app); return u.some(x => x.endsWith('/a.mp4')) && u.some(x => x.endsWith('/b.mp4')); }, 60000, '영상 오프라인 캐시');
+    await waitForOfflineCache(app);
     await sleep(3000);
     await app.ctl('/offline', { on: true });
     await sleep(4000);
@@ -417,7 +431,7 @@ scenario('update: 새 버전이 반복해서 비정상 종료 → 이전 버전 
   }
   const last = new App({ userData, mediaDir: MEDIA, markerDir, env: { CLINIC_SIGNAGE_E2E_APP_VERSION: NEXT } });
   await Promise.race([last.exited, sleep(20000)]);
-  if (last.exitCode === undefined) last.proc.kill('SIGKILL');
+  if (last.exitCode === undefined) await last.kill();
   assert.ok(readMarker(markerDir, 'rolled'), '복구 실행');
   assert.equal(updState(userData).phase, 'rolling_back');
   assert.equal(updState(userData).rollbackVerified, true, '복구 전 이전 버전 무결성 확인');
@@ -490,8 +504,10 @@ scenario('update: 오프라인 연장 최대 기한 도달 → 로컬 디코딩 
     const t = Date.now();
     try { await s.fn(); console.log(`PASS  ${s.name}  (${Math.round((Date.now() - t) / 1000)}s)`); }
     catch (e) { failed++; console.log(`FAIL  ${s.name}\n      ${String(e.stack || e).split('\n').join('\n      ')}`); }
+    finally { await cleanupApps(); }
   }
   for (const r of results) if (r.note) console.log(`NOTE  ${r.note}`);
   console.log(failed ? `\n${failed}개 실패` : '\n전체 통과');
+  fs.rmSync(MEDIA,{recursive:true,force:true});
   process.exit(failed ? 1 : 0);
 })();
