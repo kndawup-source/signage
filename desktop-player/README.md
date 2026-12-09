@@ -1,4 +1,4 @@
-# Clinic Signage Player 1.2.10 (Windows / macOS 설치형)
+# Clinic Signage Player 1.2.12 (Windows / macOS 설치형)
 
 웹 플레이어(`player.html?key=TV키`)를 전체화면으로 띄우는 설치형 앱. 병원 PC에 **한 번 설치한 뒤 방문 없이 장기간 무인 운영**하는 것이 목표다.
 설치·업데이트·복구·서명 키 운영 절차는 [OPERATIONS.md](OPERATIONS.md) 를 본다. 설치파일은 GitHub Actions 태그 게시로만 배포한다 (§3).
@@ -68,3 +68,10 @@ npm run dist:mac              # macOS에서 dmg / 리눅스는 dist:mac-zip (서
 - DB 검증(테스트 전용 PostgreSQL): `PGHOST=... node ../scripts/test-desktop-player-upgrade-db.js`
 - 게시: 태그 `desktop-vX.Y.Z` → `.github/workflows/desktop-player.yml` (유일한 게시 경로). 배포 범위 조정: `desktop-promote.yml` (재빌드 없음)
 - 매니페스트 수동 생성(`build/make-update-manifest.js`)·게시 검사(`build/release-guard.js`)·조정(`build/promote-manifest.js`)은 워크플로가 호출한다
+
+
+### 1.2.12 복구 키 전환
+- 새 서명 키(dasaft-2026-12-recovery, 세대 2)만 신뢰합니다. 기존 키만 가진 PC는 새 설치파일을 한 번 직접 실행해야 합니다.
+- 설정과 TV 키를 보존하려면 기존 앱을 제거하거나 AppData를 삭제하지 말고 덮어 설치합니다.
+- GitHub Secret CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY는 복구 키의 비밀키를 사용합니다. 비밀키는 저장소 밖에 보관합니다.
+- 운영 DB SQL 변경 없음. 기존 게시 매니페스트가 구 키로 서명되었다면 게시 검사가 안전하게 중단되므로 임의 삭제·검증 우회 금지.

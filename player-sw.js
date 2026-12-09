@@ -1,12 +1,12 @@
-/* Clinic Signage Player offline runtime — v2.36.9 (asset revision 7) */
+/* Clinic Signage Player offline runtime — v2.36.9 (asset revision 8) */
 'use strict';
 const VERSION='2.36.9';
 // 웹 버전 표기(VERSION)와 별개인 화면 리소스 리비전. 화면 파일을 바꾸면 js/version.js·player.html 과 함께 올린다.
-const ASSET_REV=7;
+const ASSET_REV=8;
 const Q=`v=${VERSION}&r=${ASSET_REV}`;
 const SHELL_CACHE=`clinic-signage-player-shell-${VERSION}-r${ASSET_REV}`;
 const MEDIA_CACHE='clinic-signage-playlist-media-v1';
-const RUNTIME_CACHE='clinic-signage-player-runtime-v1';
+const RUNTIME_CACHE=`clinic-signage-player-runtime-${VERSION}-r${ASSET_REV}`;
 const SUPABASE_CDN='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js';
 const SUPABASE_VENDOR='/vendor/supabase-js-2.118.0.umd.js';
 const SHELL=[
@@ -34,7 +34,7 @@ self.addEventListener('install',event=>{
 self.addEventListener('activate',event=>{
   event.waitUntil((async()=>{
     const names=await caches.keys();
-    await Promise.all(names.filter(n=>n.startsWith('clinic-signage-player-shell-')&&n!==SHELL_CACHE).map(n=>caches.delete(n)));
+    await Promise.all(names.filter(n=>(n.startsWith('clinic-signage-player-shell-')&&n!==SHELL_CACHE)||(n.startsWith('clinic-signage-player-runtime-')&&n!==RUNTIME_CACHE)).map(n=>caches.delete(n)));
     await self.clients.claim();
   })());
 });
@@ -56,7 +56,7 @@ async function cachedVideoResponse(request){
 }
 function runtimeKey(request){
   const url=new URL(request.url);
-  return new Request(`${url.origin}${url.pathname}`,{method:'GET'});
+  return new Request(url.href,{method:'GET'});
 }
 async function networkFirst(request,fallback,{cacheRuntime=true}={}){
   const key=runtimeKey(request);

@@ -523,7 +523,7 @@
       case 'verifying':return {value:`v${up.target||'?'} 설치 후 실제 재생 확인 중${up.verify?.boot>1?` (재시작 ${up.verify.boot}회)`:''}`,tone:'warn',needs};
       case 'rolling_back':return {value:'이전 버전으로 복구 중',tone:'bad',needs};
       case 'held':return {value:`업데이트 일시 중지${up.policy?.hold?' (관리 정책)':up.halted?' (배포 중지)':''}`,tone:'neutral',needs};
-      case 'failed':if(up.error==='manifest_http_404')return {value:'자동 업데이트 미설정',tone:'neutral',needs};return {value:`업데이트 실패${up.error?` · ${up.error}`:''}`,tone:'bad',needs};
+      case 'failed':if(['manifest_key_unknown','manifest_key_retired'].includes(up.error))return {value:'수동 설치 필요 (키 교체)',tone:'warn',needs:true,manual:true};if(up.error==='manifest_http_404')return {value:'자동 업데이트 미설정',tone:'neutral',needs};return {value:`업데이트 실패${up.error?` · ${up.error}`:''}`,tone:'bad',needs};
       case 'rolled_back':return {value:`이전 버전으로 복구됨${up.error?` · ${up.error}`:''}`,tone:'bad',needs};
       case 'unsupported':return {value:`자동 업데이트 불가${up.unsupported_reason||up.error?` · ${up.unsupported_reason||up.error}`:''}`,tone:'bad',needs};
       default:
@@ -553,6 +553,7 @@
     const upd=desktopUpdateText(d,rep);
     const modeLabel=({background:'배경 전체화면',dedicated:'전용 송출',windowed:'일반 창'})[disp.presentation_mode];
     const notes=[];
+    if(upd.manual)notes.push('새 서명 키를 신뢰하는 설치파일을 현장 또는 원격 데스크톱에서 한 번 직접 실행하세요.');
     if(modeLabel)notes.push(`송출 모드: ${modeLabel}`);
     if(d.other_device_at&&monitor.serverNow()-new Date(d.other_device_at).getTime()<3600000)notes.push('같은 TV 키로 다른 PC가 함께 보고하고 있습니다. 한 PC만 연결하세요.');
     if(rep.recovery?.count_24h)notes.push(`최근 24시간 자동 복구 ${rep.recovery.count_24h}회${rep.recovery.last?` (마지막: ${rep.recovery.last})`:''}`);
@@ -575,7 +576,7 @@
     return `<div class="tv-desktop-player" data-desktop-player="${esc(r.id)}"><div class="tv-desktop-head"><b>설치형 플레이어</b></div>
       <div class="tv-diag-steps">${items.map(([label,item])=>`<div class="tv-diag-step"><span class="tv-diag-dot tone-${esc(item.tone)}" aria-hidden="true"></span><span class="tv-diag-step-label">${esc(label)}</span><strong>${esc(item.value)}</strong></div>`).join('')}</div>
       ${notes.length?`<ul class="tv-desktop-notes">${notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
-      <div class="tv-desktop-actions">${btn('reload','새로고침')}${btn('restart_app','프로그램 재시작')}${btn('check_update','업데이트 확인')}${upd.needs||(rep.update?.phase==='ready')?btn('update_now','지금 업데이트'):''}</div></div>`;
+      <div class="tv-desktop-actions">${btn('reload','새로고침')}${btn('restart_app','프로그램 재시작')}${btn('check_update','업데이트 확인')}${!upd.manual&&(upd.needs||rep.update?.phase==='ready')?btn('update_now','지금 업데이트'):''}</div></div>`;
   }
   document.addEventListener('click',async(e)=>{
     const b=e.target.closest?.('[data-desktop-cmd]');if(!b)return;

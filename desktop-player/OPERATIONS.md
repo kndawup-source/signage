@@ -1,4 +1,4 @@
-# Clinic Signage Player 설치 · 업데이트 운영 매뉴얼 (1.2.10)
+# Clinic Signage Player 설치 · 업데이트 운영 매뉴얼 (1.2.12)
 
 대상: 병원 PC에 설치형 플레이어를 **한 번 설치하고 방문 없이 운영**하는 운영자.
 웹 관리자/웹 플레이어 버전 표기는 **2.36.9** 이다. TV 화면 리소스 리비전은 `node scripts/asset-rev.js bump` 로만 올린다.
@@ -11,7 +11,7 @@
 
 | 순서 | 할 일 | 비고 |
 |---|---|---|
-| 1 | 운영 DB 확인 | `scripts/db-check.sql` 결과 0행, `scripts/check-stability-129.sql` 전부 true. 1.2.10 은 **SQL 변경 없음** |
+| 1 | 운영 DB 확인 | `scripts/db-check.sql` 결과 0행, `scripts/check-stability-129.sql` 전부 true. 1.2.12 는 **SQL 변경 없음** |
 | 2 | 웹 배포 (Vercel) | `node scripts/check-release.js` OK 후 배포 → `node scripts/check-live.js`. 웹 `/desktop-update/manifest.json` 은 `/api/desktop-manifest` 가 R2 에서 읽어 전달한다 |
 | 3 | **업데이트 서명 비밀키 보관** | §5. 분실하면 설치된 PC에 새 버전을 보낼 수 없다(현장 재설치) |
 | 4 | R2 버킷 공개 주소 | 설치파일 다운로드용. GitHub `vars.UPDATE_DOWNLOAD_BASE_URL` |
@@ -46,7 +46,7 @@
 - TV 케이블이 빠지면 창을 숨기고, 다시 꽂히면 원래 TV에 복원
 
 ### 1-5. 설치 후 확인
-- 관리자 화면 TV 상태 → **설치형 플레이어**: `v1.2.10 · Windows`, `마지막 성공 n초 전`, `영상 재생 확인`, `관리 기기`
+- 관리자 화면 TV 상태 → **설치형 플레이어**: `v1.2.12 · Windows`, `마지막 성공 n초 전`, `영상 재생 확인`, `관리 기기`
 - 작업 스케줄러에 `ClinicSignagePlayerWatchdog` (5분) 등록, `%APPDATA%\Clinic Signage Player\agent\csp-agent.js` 존재
 
 ---
@@ -274,3 +274,10 @@ macOS 시험 PC 1대 (서명 없는 zip 기준)
 | Windows 코드서명 인증서 (OV/EV) | 최초 설치 SmartScreen 경고, 일부 백신이 설치파일·에이전트를 차단할 수 있음 (현재 결정: 서명하지 않음) | `win-finish.js` NSIS 단계에 signtool 서명 추가 |
 | Apple Developer ID + 공증 | 첫 실행 시 터미널 명령 필요, 자동 업데이트 후 Gatekeeper 동작 [미검증] | macOS 빌드에 서명·공증 Secrets |
 | Windows 자동 로그인·전원 설정 | 재부팅 후 송출·복구 안 됨 | PC별 1회 |
+
+
+### 1.2.12 복구 키 전환
+- 새 서명 키(dasaft-2026-12-recovery, 세대 2)만 신뢰합니다. 기존 키만 가진 PC는 새 설치파일을 한 번 직접 실행해야 합니다.
+- 설정과 TV 키를 보존하려면 기존 앱을 제거하거나 AppData를 삭제하지 말고 덮어 설치합니다.
+- GitHub Secret CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY는 복구 키의 비밀키를 사용합니다. 비밀키는 저장소 밖에 보관합니다.
+- 운영 DB SQL 변경 없음. 기존 게시 매니페스트가 구 키로 서명되었다면 게시 검사가 안전하게 중단되므로 임의 삭제·검증 우회 금지.

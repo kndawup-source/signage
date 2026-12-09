@@ -1,6 +1,6 @@
 # Clinic Signage
 
-병원 진료실·대기실 TV 송출 중앙 관리. 웹 2.36.9 · 설치형 플레이어 1.2.10 · Vercel + Supabase + Cloudflare R2.
+병원 진료실·대기실 TV 송출 중앙 관리. 웹 2.36.9 · 설치형 플레이어 1.2.12 · Vercel + Supabase + Cloudflare R2.
 
 | 경로 | 내용 | 배포 |
 |---|---|---|
@@ -45,3 +45,10 @@ Vercel 환경변수(Production): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET
 
 설치된 PC는 `<웹>/desktop-update/manifest.json` 을 확인한다. Vercel 이 이 주소를 `/api/desktop-manifest` 로 연결하고, 함수는 R2 `desktop-update/manifest.json` 을 내용 그대로 전달한다.
 웹 배포·Vercel 롤백이 매니페스트에 영향을 주지 않는다. 저장소에는 매니페스트 파일을 두지 않는다 (`desktop-update/` 는 배포 제외).
+
+
+### 1.2.12 복구 키 전환
+- 새 서명 키(dasaft-2026-12-recovery, 세대 2)만 신뢰합니다. 기존 키만 가진 PC는 새 설치파일을 한 번 직접 실행해야 합니다.
+- 설정과 TV 키를 보존하려면 기존 앱을 제거하거나 AppData를 삭제하지 말고 덮어 설치합니다.
+- GitHub Secret CLINIC_SIGNAGE_UPDATE_PRIVATE_KEY는 복구 키의 비밀키를 사용합니다. 비밀키는 저장소 밖에 보관합니다.
+- 운영 DB SQL 변경 없음. 기존 게시 매니페스트가 구 키로 서명되었다면 게시 검사가 안전하게 중단되므로 임의 삭제·검증 우회 금지.

@@ -5,11 +5,7 @@
       "id": "dasaft-2026-12-recovery",
       "epoch": 2,
       "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAlvgObO0b8w3anWz7XwbYclbGRWM4Id16/eQ0cRakko4=\n-----END PUBLIC KEY-----\n"
-    },
-    {
-      "id": "dasaft-2026-12",
-      "epoch": 1,
-      "public_key_pem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAz3n4MjFHxXJA0Zzq11N/wNin48c8yNJ27tEhqlBfcmk=\n-----END PUBLIC KEY-----\n"
     }
-  ]
+  ],
+  "min_key_epoch": 2
 }

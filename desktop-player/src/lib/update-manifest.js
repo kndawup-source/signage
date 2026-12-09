@@ -69,6 +69,20 @@ function normalizeKey(k) {
   return { id: String(k.id), epoch, public_key_pem: key.export({ type: 'spki', format: 'pem' }).toString() };
 }
 
+// Manual recovery installs a strictly newer trust generation. Never merge retired keys
+// back into an authoritative signed key list at the same or newer generation.
+function selectTrustedKeys(bundled, saved, bundledFloor = 1, persistedFloor = 1, savedRootEpoch = 0) {
+  const b = (bundled || []).map(normalizeKey);
+  const floor = Math.max(bundledFloor, persistedFloor, 1);
+  // Legacy lists carry no proof that a recovery-generation key authorized them.
+  // Do not let them override a new manually-installed trust root.
+  let chosen = b;
+  if (savedRootEpoch >= bundledFloor && Array.isArray(saved) && saved.length) {
+    try { chosen = saved.map(normalizeKey); } catch (_) { chosen = b; }
+  }
+  return chosen.filter(k => k.epoch >= floor);
+}
+
 /**
  * @param text  서버에서 받은 서명된 매니페스트 텍스트
  * @param keys  신뢰하는 공개키 목록 [{id, public_key_pem}]
@@ -108,4 +122,4 @@ function platformKey(platform = process.platform, arch = process.arch) {
   return `${platform}-${arch}`;
 }
 
-module.exports = { FORMAT, PRODUCT, PLATFORM_KEYS, parseVersion, compareVersions, signManifest, verifyManifest, validatePayload, normalizeKey, rolloutBucket, platformKey };
+module.exports = { FORMAT, PRODUCT, PLATFORM_KEYS, parseVersion, compareVersions, signManifest, verifyManifest, validatePayload, normalizeKey, selectTrustedKeys, rolloutBucket, platformKey };

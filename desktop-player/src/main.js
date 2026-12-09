@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Clinic Signage Player 1.2.11 — Windows / macOS 설치형 TV 송출 앱
+ * Clinic Signage Player 1.2.12 — Windows / macOS 설치형 TV 송출 앱
  *
  * 웹 플레이어(player.html)를 전체화면으로 띄우고, 24시간 무인 송출에 필요한 일을 맡는다.
  *  - 재생·오프라인 캐시·웹 콘텐츠 업데이트: 웹 플레이어(서비스워커)가 그대로 담당
@@ -31,7 +31,7 @@ const { Updater } = require('./lib/updater');
 const { createInstaller } = require('./lib/installers');
 const { createSupervisor } = require('./lib/supervisor');
 const { StatusReporter } = require('./lib/reporter');
-const { normalizeKey } = require('./lib/update-manifest');
+const { normalizeKey, selectTrustedKeys } = require('./lib/update-manifest');
 
 // ---- 개발/테스트 전용 설정 (패키징된 앱에서는 무시) ------------------------------
 const DEV = !app.isPackaged;
@@ -188,13 +188,15 @@ async function confirmServerRevocation(key) {
   } catch (_) { return false; }
 }
 async function refreshServerExpectation(force = false) {
-  const key = urls.keyFromPlayerUrl(readConfig().playerUrl);
+  const target = readConfig().playerUrl;
+  const key = urls.keyFromPlayerUrl(target);
+  const generation = pairingGeneration;
   if (!key) return;
   if (!force && Date.now() - serverExpect.lastRequestAt < 60000) return;
   serverExpect.lastRequestAt = Date.now();
   try {
     const r = await fetchText(`${playerOrigin()}/api/native-playlist`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) }, 10000);
-    if (key !== urls.keyFromPlayerUrl(readConfig().playerUrl)) return;
+    if (target !== readConfig().playerUrl || generation !== pairingGeneration) return;
     if (!r.ok) {
       if (r.status === 404) { await confirmServerRevocation(key); }
       // Missing or failed endpoint is not a positive server response.
@@ -265,6 +267,7 @@ function placeWindow(reveal = false) {
     target, workstation, platform: process.platform, preference: readConfig().presentationMode,
     hidden: ['disconnected','starting'].includes(mode) || ((mode === 'stopped' || userHidden) && mode !== 'pairing'), reveal, windowBounds
   }); } finally { placing = false; }
+  mainWindow.webContents.setAudioMuted(!target || userHidden || !['player','offline'].includes(mode));
   if (!target) reporter?.poke();
 }
 // Serialize CSS swaps so repeated mode changes cannot leave an old cursor rule behind.
@@ -427,7 +430,7 @@ function isAllowedNavigation(url) {
   }
   const target = readConfig().playerUrl;
   if (!target) return false;
-  try { const u = new URL(url); return u.protocol === 'https:' && u.origin === new URL(target).origin; } catch (_) { return false; }
+  try { const u = new URL(url); return u.protocol === 'https:' && u.origin === new URL(target).origin && u.pathname === '/player.html' && urls.keyFromPlayerUrl(u.href) === urls.keyFromPlayerUrl(target); } catch (_) { return false; }
 }
 
 function startPage() {
@@ -446,7 +449,6 @@ function showPlayer() {
   const url = cfg.playerUrl;
   clearTimeout(retryTimer);
   mode = 'player';
-  mainWindow.webContents.setAudioMuted(false);
   placeWindow();
   log('플레이어 로드');
   watchdog.pageReloaded();
@@ -481,7 +483,7 @@ function revokeConnection(key) {
   try { writeConfig(cfg); } catch (e) { log('연결 해제 백업 갱신 실패', e.message); }
   clearTimeout(confirmTimer);
   try { commandStore.clear(); } catch (e) { log('명령 기록 초기화 실패', e.message); }
-  if (reporter) { reporter.lastSuccessAt = 0; reporter.deviceManaged = null; }
+  reporter?.resetConnection();
   serverExpect = { value: null, lastRequestAt: 0, lastSuccessAt: 0, room: null };
   lastSample = null; lastWatch = null; pendingSoftReload = null;
 }
@@ -514,6 +516,7 @@ function showSetup() {
   clearTimeout(retryTimer);
   pairingGeneration++;
   mode = 'setup';
+  mainWindow.webContents.setAudioMuted(true);
   try { mainWindow.setKiosk(false); mainWindow.setFullScreen(false); mainWindow.setAlwaysOnTop(false); } catch (_) {}
   mainWindow.setFocusable(true);
   mainWindow.setResizable(true);
@@ -634,13 +637,15 @@ async function probeTick() {
   let res = null;
   if (mode === 'player') {
     if (wc.isLoading() && Date.now() - lastLoadAt < 90000) return;
-    const probedKey = urls.keyFromPlayerUrl(readConfig().playerUrl);
+    const probedUrl = readConfig().playerUrl;
+    const probedGeneration = pairingGeneration;
+    const probedKey = urls.keyFromPlayerUrl(probedUrl);
     let sample = null;
     try { sample = await withTimeout(wc.executeJavaScript(PROBE_SCRIPT, true), 10000); } catch (_) { sample = null; }
-    if (!mainWindow || mainWindow.webContents !== wc || mode !== 'player' || probedKey !== urls.keyFromPlayerUrl(readConfig().playerUrl)) return;
+    if (!mainWindow || mainWindow.webContents !== wc || mode !== 'player' || probedUrl !== readConfig().playerUrl || probedGeneration !== pairingGeneration) return;
     if (sample?.ps?.state === 'revoked' && await confirmServerRevocation(probedKey)) return;
     lastSample = sample;
-    res = watchdog.observe(sample, { serverExpectsPlayback: expectValue(), hidden: !displayState.found });
+    res = watchdog.observe(sample, { serverExpectsPlayback: expectValue(), hidden: !displayState.found || userHidden });
     const changed = !lastWatch || lastWatch.state !== res.state || lastWatch.problem !== res.problem || lastWatch.playing !== res.playing || lastWatch.playerState !== res.playerState;
     lastWatch = res;
     if (changed) reporter?.poke();
@@ -700,6 +705,7 @@ async function loopTick() {
   if (nowOnline !== online) {
     online = nowOnline; lastOnlineChangeAt = Date.now();
     log(online ? '인터넷 연결 복구' : '인터넷 연결 끊김');
+    if (online) reporter?.connectionRestored();
     if (online && mainWindow && mode === 'player') {
       mainWindow.webContents.executeJavaScript("window.dispatchEvent(new Event('online'))", true).catch(() => {});
       void refreshServerExpectation(true);
@@ -781,12 +787,15 @@ const supervisor = createSupervisor({
 const commandStore = createCommandStore(createJsonStore(path.join(DATA_DIR, 'commands.json'), () => ({ items: {}, order: [] })));
 const updateStore = createJsonStore(path.join(DATA_DIR, 'update-state.json'), () => ({ phase: 'idle' }));
 const keysFile = path.join(DATA_DIR, 'trusted-keys.json');
-function bundledKeys() {
-  try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'update-keys.json'), 'utf8')).keys.map(normalizeKey); } catch (e) { log('업데이트 공개키 읽기 실패', e.message); return []; }
+function bundledKeyConfig() {
+  try { const doc = JSON.parse(fs.readFileSync(path.join(__dirname, 'update-keys.json'), 'utf8')); return { keys: doc.keys.map(normalizeKey), minEpoch: doc.min_key_epoch || 1 }; }
+  catch (e) { log('업데이트 공개키 읽기 실패', e.message); return { keys: [], minEpoch: Number.MAX_SAFE_INTEGER }; }
 }
 function trustedKeys() {
-  try { const k = JSON.parse(fs.readFileSync(keysFile, 'utf8')).keys.map(normalizeKey); if (k.length) return k; } catch (_) {}
-  return bundledKeys();
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(keysFile, 'utf8')); } catch (_) {}
+  const bundled = bundledKeyConfig();
+  return selectTrustedKeys(bundled.keys, saved.keys, bundled.minEpoch, updateStore.read().minKeyEpoch || 1, saved.root_epoch || 0);
 }
 function manifestUrl() {
   const cfg = readConfig();
@@ -808,7 +817,7 @@ function buildReport() {
     mode, started_at: new Date(STARTED_AT).toISOString(), uptime_sec: Math.round((Date.now() - STARTED_AT) / 1000),
     online, sw_controlled: s ? !!s.sw : null, page_online: s ? !!s.online : null,
     playback: {
-      state: userHidden && (mode === 'player' || mode === 'offline') ? 'hidden' : mode === 'player' ? (w?.state || 'starting') : mode, playing: mode === 'player' && !userHidden && !!w?.playing, problem: mode === 'stopped' ? null : w?.problem || null,
+      state: userHidden && (mode === 'player' || mode === 'offline') ? 'hidden' : mode === 'player' ? (w?.state || 'starting') : mode, playing: mode === 'player' && displayState.found && !userHidden && !!w?.playing, problem: mode === 'stopped' ? null : w?.problem || null,
       stalled_sec: w ? Math.round(w.stalledMs / 1000) : null, recovery_level: w?.level || 0,
       current: v ? { src, time: Math.round(v.ct), duration: v.dur ? Math.round(v.dur) : null, paused: v.paused, ended: v.ended, ready_state: v.rs, error: v.err || 0 } : null,
       message: s?.msg || null, server_expects: expectValue(), player_state: s?.ps?.state || null, emergency: isEmergency(s, serverExpect),
@@ -827,7 +836,7 @@ function buildReport() {
 async function handleCommand(type, { id } = {}) {
   log('원격 명령', type);
   if (type === 'reload') { commandStore.mark(id, 'running', { requestedAt: Date.now() }); softReload('remote'); return { status: 'running' }; }
-  if (type === 'restart_app') { commandStore.mark(id, 'running', { requestedAt: Date.now(), bootStartedAt: STARTED_AT }); setTimeout(() => { if (readConfig().playerUrl && !readConfig().disconnected) relaunchApp('remote'); }, 1500); return { status: 'running' }; }
+  if (type === 'restart_app') { const target = readConfig().playerUrl; const generation = pairingGeneration; commandStore.mark(id, 'running', { requestedAt: Date.now(), bootStartedAt: STARTED_AT }); setTimeout(() => { if (target && readConfig().playerUrl === target && generation === pairingGeneration && !readConfig().disconnected) relaunchApp('remote'); }, 1500); return { status: 'running' }; }
   if (type === 'check_update' || type === 'update_now') {
     if (!updater) return { status: 'failed', error: 'updater_not_ready' };
     const before = updater.state();
@@ -889,6 +898,15 @@ function saveCommonSettings(cfg, input) {
     cfg.displayIndex = cfg.display ? cfg.display.index : 0;
   }
 }
+function resetTVState(cfg) {
+  delete cfg.siteId; delete cfg.updatePolicy;
+  pairingGeneration++;
+  commandStore.clear();
+  serverExpect = { value: null, lastRequestAt: 0, lastSuccessAt: 0, room: null };
+  lastSample = null; lastWatch = null; pendingSoftReload = null; dailyWaitStartedAt = 0;
+  watchdog.reset();
+  reporter?.resetConnection();
+}
 function afterSettingsSaved(cfg) {
   supabaseConfigCache = null;
   applyAutoStart(cfg.autoStart);
@@ -901,12 +919,13 @@ ipcMain.handle('setup:save', (event, input) => {
   const nextUrl = urls.normalizePlayerUrl(input?.playerUrl, cfg.baseUrl);
   if (urls.keyFromPlayerUrl(nextUrl) === (revokedInSession || cfg.revokedKey)) throw new Error('해제된 TV 키입니다. 새 연결 코드로 연결하세요.');
   cfg.disconnected = false;
-  if (urls.keyFromPlayerUrl(nextUrl) !== urls.keyFromPlayerUrl(cfg.playerUrl)) { cfg.localStopped = false; commandStore.clear(); }
+  if (nextUrl !== cfg.playerUrl) { cfg.localStopped = false; resetTVState(cfg); }
   cfg.playerUrl = nextUrl;
   delete cfg.pendingPairing;
   writeConfig(cfg);
   revokedInSession = '';
   afterSettingsSaved(cfg);
+  void refreshServerExpectation(true); reporter?.poke();
   userHidden = false;
   const generation = pairingGeneration;
   setTimeout(() => { if (generation === pairingGeneration) showPlayer(); }, 50);
@@ -985,7 +1004,7 @@ ipcMain.handle('pair:poll', async (event, code) => {
       cfg.playerUrl = urls.normalizePlayerUrl(String(r.player_key), cfg.baseUrl);
       cfg.disconnected = false;
       cfg.localStopped = false;
-      if (urls.keyFromPlayerUrl(cfg.playerUrl) !== urls.keyFromPlayerUrl(readConfig().playerUrl)) commandStore.clear();
+      if (cfg.playerUrl !== readConfig().playerUrl) resetTVState(cfg);
       cfg.pendingPairing = { id: crypto.randomBytes(16).toString('hex'), code: String(code), playerKey: String(r.player_key), playerUrl: cfg.playerUrl, baseUrl: cfg.baseUrl };
       writeConfig(cfg);
       revokedInSession = '';
@@ -995,7 +1014,9 @@ ipcMain.handle('pair:poll', async (event, code) => {
     }
     log('연결 완료', r.site_name || '', r.room_name || '');
     void confirmPairing();
-    setTimeout(() => { if (generation === pairingGeneration && mode === 'pairing') { startupHintShown = false; showPlayer(); } }, 2500);
+    void refreshServerExpectation(true); reporter?.poke();
+    const pairedGeneration = pairingGeneration;
+    setTimeout(() => { if (pairedGeneration === pairingGeneration && mode === 'pairing') { startupHintShown = false; showPlayer(); } }, 2500);
     return { ok: true, status: 'paired', room_name: r.room_name || '', site_name: r.site_name || '' };
   }
   return { ok: true, status: r?.status || 'pending', ttl_sec: r?.ttl_sec };
@@ -1069,7 +1090,7 @@ app.whenReady().then(async () => {
     deviceId, manifestUrl, trustedKeys,
     siteId: () => readConfig().siteId || null,
     policy: () => readConfig().updatePolicy || null,
-    saveTrustedKeys: (keys) => { const tmp = `${keysFile}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ keys }, null, 2)); fs.renameSync(tmp, keysFile); },
+    saveTrustedKeys: (keys) => { const tmp = `${keysFile}.tmp`; fs.writeFileSync(tmp, JSON.stringify({ keys, root_epoch: bundledKeyConfig().minEpoch }, null, 2)); fs.renameSync(tmp, keysFile); },
     fetchImpl: (url, opts) => net.fetch(url, opts), installer, log,
     onStateChange: () => { reporter?.poke(); updateTrayMenu(); },
     options: TIMING.updater || {}
