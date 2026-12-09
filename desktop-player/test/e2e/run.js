@@ -200,17 +200,22 @@ scenario('remote: 같은 명령 ID 재전달(서버가 결과를 못 받은 상�
 
 // ---- 프로그램 자동 업데이트 ----------------------------------------------------------
 const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-const TEST_KEYS = { keys: [{ id: 'e2e', epoch: 1, public_key_pem: publicKey.export({ type: 'spki', format: 'pem' }).toString() }] };
+const TEST_KEY_EPOCH = require('../../src/update-keys.json').min_key_epoch || 1;
+const TEST_KEYS = { root_epoch: TEST_KEY_EPOCH, keys: [{ id: 'e2e', epoch: TEST_KEY_EPOCH, public_key_pem: publicKey.export({ type: 'spki', format: 'pem' }).toString() }] };
 let seq = 100;
 function updateFixture(version = NEXT, size = 2 * 1024 * 1024, extra = {}) {
   const dir = tmpDir('csp-dl-');
   const file = path.join(dir, `ClinicSignageSetup-${version}.exe`);
   fs.writeFileSync(file, Buffer.concat([Buffer.from('MZ'), crypto.randomBytes(size - 2)]));
   const buf = fs.readFileSync(file);
-  const payload = { product: 'clinic-signage-player', channel: 'stable', version, release_sequence: ++seq, key_epoch: 1, rollout_percent: 100, expires_at: new Date(Date.now() + 86400000).toISOString(),
+  const payload = { product: 'clinic-signage-player', channel: 'stable', version, release_sequence: ++seq, key_epoch: TEST_KEY_EPOCH, min_key_epoch: TEST_KEY_EPOCH, rollout_percent: 100, expires_at: new Date(Date.now() + 86400000).toISOString(),
     files: { 'win32-x64': { url: `https://dl.test/${path.basename(file)}`, size: buf.length, sha512: crypto.createHash('sha512').update(buf).digest('base64') } }, ...extra };
   const sign = (p) => JSON.stringify(M.signManifest(p, privateKey.export({ type: 'pkcs8', format: 'pem' }), 'e2e'));
-  return { file, sha: payload.files['win32-x64'].sha512, payload, sign, manifest: sign(payload) };
+  const manifest = sign(payload);
+  const bundled = require('../../src/update-keys.json');
+  const trusted = M.selectTrustedKeys(bundled.keys, TEST_KEYS.keys, bundled.min_key_epoch || 1, 1, TEST_KEYS.root_epoch);
+  M.verifyManifest(manifest, trusted, { minKeyEpoch: TEST_KEY_EPOCH });
+  return { file, sha: payload.files['win32-x64'].sha512, payload, sign, manifest };
 }
 function prepUserData() {
   const userData = tmpDir('csp-ud-');
