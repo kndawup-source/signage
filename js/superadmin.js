@@ -141,25 +141,47 @@
     const counts=statusBreakdown(rooms);
     return '<div class="sa-composition"><div class="sa-composition-head"><h3>TV 운영 현황</h3><span>TV '+rooms.length+'대</span></div>'+statusBar(counts,rooms.length)+'<div class="sa-composition-legend">'+categories.filter(c=>counts[c]>0).map(c=>'<span class="sa-composition-'+c+'"><i class="sa-tv-dot sa-'+c+'" aria-hidden="true"></i>'+categoryLabels[c]+' <b>'+counts[c]+'</b></span>').join('')+'</div></div>';
   }
-  function regionOf(site){return String(contracts.get(site.id)?.region||'').trim();}
+  // 기존 region 컬럼을 "광역지역 시·군·구" 형식으로 사용하여 DB 변경 없이 호환한다.
+  const regionAliases={
+    서울:['서울특별시','서울시'], 부산:['부산광역시','부산시'], 대구:['대구광역시','대구시'],
+    인천:['인천광역시','인천시'], 광주:['광주광역시','광주시'], 대전:['대전광역시','대전시'],
+    울산:['울산광역시','울산시'], 세종:['세종특별자치시','세종시'], 경기:['경기도'],
+    강원:['강원특별자치도','강원도'], 충북:['충청북도'], 충남:['충청남도'],
+    전북:['전북특별자치도','전라북도'], 전남:['전라남도'], 경북:['경상북도'],
+    경남:['경상남도'], 제주:['제주특별자치도','제주도']
+  };
+  function splitRegion(value){
+    const raw=String(value||'').trim().replace(/\s+/g,' ');
+    for(const [province,aliases] of Object.entries(regionAliases)){
+      for(const alias of [...aliases,province]){
+        if(raw===alias)return {province,district:''};
+        if(raw.startsWith(alias+' '))return {province,district:raw.slice(alias.length+1).trim()};
+      }
+    }
+    return {province:'',district:raw};
+  }
+  function regionOf(site){return splitRegion(contracts.get(site.id)?.region).province;}
   function regionGroups(rows){
     const groups=new Map();
     for(const {site,stats} of rows){
-      const key=regionOf(site);
-      const group=groups.get(key)||{key,label:key||'지역 미등록',count:0,tv:0};
-      group.count++;group.tv+=stats.total;groups.set(key,group);
+      const {province:key,district}=splitRegion(contracts.get(site.id)?.region);
+      const group=groups.get(key)||{key,label:key||'지역 미등록',count:0,tv:0,districts:new Map()};
+      group.count++;group.tv+=stats.total;
+      const sub=group.districts.get(district)||{label:district||'세부 지역 미등록',count:0,tv:0};
+      sub.count++;sub.tv+=stats.total;group.districts.set(district,sub);groups.set(key,group);
     }
     return [...groups.values()].sort((a,b)=>Number(!a.key)-Number(!b.key)||b.count-a.count||a.label.localeCompare(b.label,'ko'));
   }
+  const expandedRegionDetails=new Set();
   function regionOverview(rows){
     if(contractError)return '<section class="sa-region-panel"><h2>지역별 서비스 현황</h2><p>지역 정보를 불러오지 못했습니다.</p></section>';
     const groups=regionGroups(rows),shown=regionsExpanded?groups:groups.slice(0,4);
-    if(groups.length===1){
-      const g=groups[0];
-      return '<section class="sa-region-panel sa-region-single"><div class="sa-region-heading"><h2>지역별 서비스 현황</h2><small>등록 지역 '+(g.key?1:0)+'</small></div><p>활성 병원 기준</p><div class="sa-single-region"><strong>'+esc(g.label)+'</strong><span><small>병원</small><b>'+g.count+'</b></span><span><small>등록 TV</small><b>'+g.tv+'</b></span></div></section>';
-    }
-    const chart=shown.map(g=>'<div class="sa-region-row"><span>'+esc(g.label)+'</span><b>'+g.count+'</b><b>'+g.tv+'</b><span class="sa-region-ratio"><span class="sa-region-track" aria-hidden="true"><span class="'+(!g.key?'is-unknown':'')+'" style="width:'+g.count/rows.length*100+'%"></span></span><small>'+Math.round(g.count/rows.length*100)+'%</small></span></div>').join('');
-    return '<section class="sa-region-panel"><div class="sa-region-heading"><h2>지역별 서비스 현황</h2><small>등록 지역 '+groups.filter(g=>g.key).length+'</small></div><p>활성 병원 기준</p><div class="sa-region-table-head"><span>지역</span><span>병원</span><span>TV</span><span>병원 비율</span></div><div id="saRegionChart" class="sa-region-chart'+(regionsExpanded?' is-expanded':'')+'">'+(chart||'<p>활성 병원 없음</p>')+'</div>'+(groups.length>4?'<button type="button" class="sa-region-more" id="toggleRegions" aria-expanded="'+regionsExpanded+'" aria-controls="saRegionChart">'+(regionsExpanded?'접기':'전체 지역 보기 · '+groups.length)+'</button>':'')+'</section>';
+    const chart=shown.map(g=>{
+      const ratio=g.count/rows.length*100;
+      const details=[...g.districts.values()].sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'ko')).map(d=>'<div class="sa-region-district"><span>'+esc(d.label)+'</span><b>'+d.count+'</b><b>'+d.tv+'</b></div>').join('');
+      return '<details class="sa-region-disclosure" data-region-detail="'+esc(g.key)+'" '+(expandedRegionDetails.has(g.key)?'open':'')+'><summary class="sa-region-row"><span class="sa-region-name">'+esc(g.label)+'</span><b>'+g.count+'</b><b>'+g.tv+'</b><span class="sa-region-ratio"><span class="sa-region-track" aria-hidden="true"><span class="'+(!g.key?'is-unknown':'')+'" style="width:'+ratio+'%"></span></span><small>'+Math.round(ratio)+'%</small></span></summary><div class="sa-region-districts"><div class="sa-region-district-head"><span>시·군·구</span><span>병원</span><span>TV</span></div>'+details+'</div></details>';
+    }).join('');
+    return '<section class="sa-region-panel"><div class="sa-region-heading"><h2>지역별 서비스 현황</h2><small>등록 지역 '+groups.filter(g=>g.key).length+'</small></div><p>활성 병원 기준 · 지역을 누르면 세부 지역을 확인할 수 있습니다.</p><div class="sa-region-table-head"><span>지역</span><span>병원</span><span>TV</span><span>병원 비율</span></div><div id="saRegionChart" class="sa-region-chart'+(regionsExpanded?' is-expanded':'')+'">'+(chart||'<p>활성 병원 없음</p>')+'</div>'+(groups.length>4?'<button type="button" class="sa-region-more" id="toggleRegions" aria-expanded="'+regionsExpanded+'" aria-controls="saRegionChart">'+(regionsExpanded?'접기':'전체 지역 보기 · '+groups.length)+'</button>':'')+'</section>';
   }
   function regionButtons(rows){
     if(contractError)return '';
@@ -226,14 +248,18 @@
   function openContract(siteId){
     const site=state.sites.find(s=>s.id===siteId); if(!site||contractError)return;
     const c=contracts.get(siteId)||{},d=qs('#contractDialog');
+    const location=splitRegion(c.region);
+    const regionFields='<label class="field"><span>광역지역</span><select name="province"><option value="">선택 안 함</option>'+Object.keys(regionAliases).map(r=>'<option value="'+r+'" '+(location.province===r?'selected':'')+'>'+r+'</option>').join('')+'</select></label><label class="field"><span>시·군·구</span><input name="district" maxlength="90" value="'+esc(location.district)+'" placeholder="예: 강남구, 고양시 일산동구"></label>';
     const field=(key,label,type='text',attr='')=>`<label class="field"><span>${label}</span><input name="${key}" type="${type}" value="${esc(c[key]??'')}" ${attr}></label>`;
-    d.innerHTML=`<form class="simple-dialog-card"><div class="simple-dialog-head"><div><h2>계약 및 고객 정보</h2><p>${esc(site.name)}</p></div><button type="button" class="text-btn" data-contract-close>닫기</button></div><label class="field"><span>계약 유형</span><select name="contract_type">${Object.entries(contractTypes).map(([key,label])=>`<option value="${key}" ${(c.contract_type||'unregistered')===key?'selected':''}>${label}</option>`).join('')}</select></label><div class="sa-contract-form-grid">${field('starts_on','계약 시작일','date')}${field('ends_on','계약 만료일','date')}${field('monthly_fee','월 이용료 (원)','number','min="0" max="2000000000" step="1"')}${field('contracted_tvs','계약 TV 수','number','min="0" max="100000" step="1"')}${field('region','지역','text','maxlength="100"')}${field('address','주소','text','maxlength="300"')}${field('contact_name','담당자','text','maxlength="100"')}${field('contact_phone','연락처','tel','maxlength="100"')}</div><label class="field"><span>메모</span><textarea name="memo" maxlength="2000">${esc(c.memo||'')}</textarea></label><div class="inline"><button type="button" class="btn" data-contract-close>취소</button><button class="btn primary" type="submit">저장</button></div><p class="sa-contract-error" role="alert"></p></form>`;
+    d.innerHTML=`<form class="simple-dialog-card"><div class="simple-dialog-head"><div><h2>계약 및 고객 정보</h2><p>${esc(site.name)}</p></div><button type="button" class="text-btn" data-contract-close>닫기</button></div><label class="field"><span>계약 유형</span><select name="contract_type">${Object.entries(contractTypes).map(([key,label])=>`<option value="${key}" ${(c.contract_type||'unregistered')===key?'selected':''}>${label}</option>`).join('')}</select></label><div class="sa-contract-form-grid">${field('starts_on','계약 시작일','date')}${field('ends_on','계약 만료일','date')}${field('monthly_fee','월 이용료 (원)','number','min="0" max="2000000000" step="1"')}${field('contracted_tvs','계약 TV 수','number','min="0" max="100000" step="1"')}${regionFields}${field('address','주소','text','maxlength="300"')}${field('contact_name','담당자','text','maxlength="100"')}${field('contact_phone','연락처','tel','maxlength="100"')}</div><label class="field"><span>메모</span><textarea name="memo" maxlength="2000">${esc(c.memo||'')}</textarea></label><div class="inline"><button type="button" class="btn" data-contract-close>취소</button><button class="btn primary" type="submit">저장</button></div><p class="sa-contract-error" role="alert"></p></form>`;
     d.querySelectorAll('[data-contract-close]').forEach(b=>b.onclick=()=>{if(!contractSaving)d.close();});
     d.oncancel=e=>{if(contractSaving)e.preventDefault();};
     d.querySelector('form').onsubmit=async e=>{
       e.preventDefault();if(contractSaving)return;
       const data=Object.fromEntries(new FormData(e.currentTarget)),errorEl=d.querySelector('.sa-contract-error');
       if((data.contract_type!=='unregistered'&&(!data.starts_on||!data.ends_on))||(data.starts_on&&data.ends_on&&data.starts_on>data.ends_on)){errorEl.textContent='계약 시작일과 만료일을 확인하세요.';return;}
+      data.region=[data.province,String(data.district||'').trim()].filter(Boolean).join(' ');delete data.province;delete data.district;
+      if(data.region.length>100){errorEl.textContent='지역명은 100자 이내로 입력하세요.';return;}
       contractSaving=true;const submit=d.querySelector('[type=submit]');submit.disabled=true;errorEl.textContent='';
       try{const {data:saved,error}=await db.rpc('admin_save_site_contract',{p_site:siteId,p_revision:c.revision||0,p_data:data});if(error)throw error;if(saved?.site_id)contracts.set(siteId,saved);d.close();render();toast('계약 정보를 저장했습니다.');load().catch(console.error);}
       catch(err){errorEl.textContent=String(err.message).includes('CONTRACT_CONFLICT')?'다른 곳에서 수정되었습니다. 닫고 새로고침 후 다시 열어주세요.':'저장하지 못했습니다. 입력값과 연결 상태를 확인하세요.';}
@@ -244,7 +270,7 @@
 
   function filterHospitals(rows){
     const term=searchTerm.trim().toLowerCase().normalize('NFC');
-    return rows.filter(({site})=>(regionFilter===null||regionOf(site)===regionFilter)&&(!term||[site.name,siteSlug(site),contractError?'':regionOf(site),contractError?'':contracts.get(site.id)?.address].join(' ').toLowerCase().normalize('NFC').includes(term)));
+    return rows.filter(({site})=>(regionFilter===null||regionOf(site)===regionFilter)&&(!term||[site.name,siteSlug(site),contractError?'':regionOf(site),contractError?'':contracts.get(site.id)?.region,contractError?'':contracts.get(site.id)?.address].join(' ').toLowerCase().normalize('NFC').includes(term)));
   }
   function hospitalEmpty(rows){
     const hasFilter=Boolean(searchTerm.trim()||regionFilter!==null);
@@ -305,6 +331,7 @@
     search?.addEventListener('compositionend',()=>{composing=false;updateSearch();});
     search?.addEventListener('input',e=>{searchTerm=search.value;if(!composing&&!e.isComposing)updateSearch();});
 
+    document.querySelectorAll('[data-region-detail]').forEach(el=>el.addEventListener('toggle',()=>{if(el.open)expandedRegionDetails.add(el.dataset.regionDetail);else expandedRegionDetails.delete(el.dataset.regionDetail);}));
     qs('#toggleRegions')?.addEventListener('click',()=>{regionsExpanded=!regionsExpanded;render();qs('#toggleRegions')?.focus();});
     document.querySelectorAll('[data-region-index]').forEach(el=>el.addEventListener('click',()=>{
       const i=Number(el.dataset.regionIndex);
