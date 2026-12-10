@@ -628,3 +628,42 @@ body.superadmin-page .sa-contract-error:empty {display:none}
  body.superadmin-page .sa-contract-metrics>div:nth-child(3){border-inline-start:0;padding-inline-start:0}
 }
 @media(max-width:480px){body.superadmin-page .sa-contract-form-grid{grid-template-columns:minmax(0,1fr)}body.superadmin-page .sa-contract-grid{gap:12px}body.superadmin-page .sa-contract-metrics b{font-size:20px}}
+
+/* v13 — compact customer and operational overview, one row per hospital. */
+body.superadmin-page .sa-contract-metrics {grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin-top:12px}
+body.superadmin-page .sa-contract-metrics>div {padding:4px 12px;min-width:0}
+body.superadmin-page .sa-contract-metrics>div:first-child {padding-inline-start:0}
+body.superadmin-page .sa-contract-metrics b {font-size:26px;line-height:1.2}
+body.superadmin-page .sa-revenue {display:grid;gap:3px;text-align:right}
+body.superadmin-page .sa-revenue small,body.superadmin-page .sa-contract-period small {font-size:12px;color:var(--cs-subtle)}
+body.superadmin-page .sa-revenue b {font-size:22px;font-variant-numeric:tabular-nums}
+body.superadmin-page .sa-renewal-note {display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;border-top:1px solid var(--cs-border);padding-top:12px;margin-top:14px;font-size:13px}
+body.superadmin-page .sa-renewal-note small {color:var(--cs-subtle)}
+body.superadmin-page .sa-contract-heading h3 span {display:inline-block;margin-inline-start:10px;font-size:12px;font-weight:600}
+body.superadmin-page .sa-contract-period {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;padding:0 0 14px;margin-bottom:14px;border-bottom:1px solid var(--cs-border)}
+body.superadmin-page .sa-contract-period>div:first-child {display:grid;gap:4px}
+body.superadmin-page .sa-contract-period b {font-size:14px;font-variant-numeric:tabular-nums}
+body.superadmin-page .sa-period-track {grid-column:1/-1;height:5px;background:#e8edf1;border-radius:4px;overflow:hidden}
+body.superadmin-page .sa-period-track span {display:block;height:100%;background:#526e88}
+body.superadmin-page .sa-contract-grid {grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+body.superadmin-page .sa-contract-memo {grid-column:1/-1}
+body.superadmin-page .sa-list-count {font-size:12px;font-weight:500;color:var(--cs-subtle);margin-left:8px}
+body.superadmin-page .superadmin-hospital-section>.sa-legend {margin:0 0 12px}
+body.superadmin-page .sa-list-bar {grid-column:1/-1;display:grid;gap:6px;text-align:left;min-width:0}
+body.superadmin-page .sa-list-bar .sa-status-bar {height:16px;gap:0;margin:0;width:100%}
+body.superadmin-page .sa-list-bar>small {color:var(--cs-subtle);font-size:12px;line-height:1.5;white-space:normal}
+body.superadmin-page .hospital-overview-identity {min-width:0;overflow-wrap:anywhere}
+body.superadmin-page .hospital-overview-identity small {white-space:normal}
+@media(max-width:760px){
+ body.superadmin-page .sa-contract-metrics {grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
+ body.superadmin-page .sa-contract-metrics>div:nth-child(3){border-inline-start:1px solid var(--cs-border);padding-inline-start:12px}
+ body.superadmin-page .sa-contract-metrics>div:nth-child(4){border-inline-start:0;padding-inline-start:0}
+ body.superadmin-page .sa-contract-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+ body.superadmin-page .sa-contract-metrics b {font-size:22px}
+}
+@media(max-width:420px){
+ body.superadmin-page .sa-revenue b {font-size:18px}
+ body.superadmin-page .sa-contract-heading h3 span {display:block;margin:4px 0 0}
+ body.superadmin-page .superadmin-home .hospital-overview-row {grid-template-columns:minmax(0,1fr) 32px 48px 32px 14px;gap:6px;padding:10px}
+ body.superadmin-page .hospital-overview-stat small {font-size:10px}
+}
