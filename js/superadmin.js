@@ -117,6 +117,28 @@
     if(!qs('#addHospitalDialog')?.open&&!document.activeElement?.matches('#adminRoot input,#adminRoot textarea,#adminRoot select'))render();
   }
 
+  function registrationDate(site){
+    const d=new Date(site.created_at||'');
+    return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d):'미등록';
+  }
+  function statusBreakdown(rooms){
+    const counts=Object.fromEntries(categories.map(c=>[c,0]));
+    for(const r of rooms){const c=tvStatusOf(r).cat;if(Object.hasOwn(counts,c))counts[c]++;}
+    return counts;
+  }
+  function statusBar(counts,total){
+    if(!total)return '<div class="sa-no-tv">등록된 TV 없음</div>';
+    const description=categories.map(c=>categoryLabels[c]+' '+counts[c]+'대 ('+(counts[c]/total*100).toFixed(1)+'%)').join(' · ');
+    return `<div class="sa-status-bar" role="img" aria-label="${esc(description)}">${categories.filter(c=>counts[c]>0).map(c=>{
+      const percent=counts[c]/total*100;
+      return `<span class="sa-segment sa-segment-${c}" style="flex:${counts[c]} 0 0%" title="${esc(categoryLabels[c]+' '+counts[c]+'대 · '+percent.toFixed(1)+'%')}">${percent>=12?Math.round(percent)+'%':''}</span>`;
+    }).join('')}</div>`;
+  }
+  function overviewCharts(activeRows){
+    const rows=[...activeRows].map(({site,stats})=>({site,stats,counts:statusBreakdown(siteRooms(site.id))})).sort((a,b)=>(b.stats.total?b.counts.issue/b.stats.total:-1)-(a.stats.total?a.counts.issue/a.stats.total:-1));
+    return `<section class="sa-insights" aria-label="병원별 운영 상태"><div class="sa-insight"><h2>병원별 TV 운영 상태</h2><p>각 병원의 등록 TV 전체를 100%로 비교 · 확인 필요 비율 순</p>${legend()}<div class="sa-hospital-bars">${rows.map(({site,stats,counts})=>`<div class="sa-hospital-bar-row"><span>${esc(site.name||'병원')}</span><b>${stats.total}대</b>${statusBar(counts,stats.total)}<small class="sa-bar-detail">${categories.filter(c=>counts[c]>0).map(c=>categoryLabels[c]+' '+counts[c]+'대').join(' · ')}</small></div>`).join('')||'<p class="muted">활성 병원 없음</p>'}</div></div></section>`;
+  }
+
   function render(){
     const allRows=state.sites.map(site=>({site,stats:siteStats(site)})).sort((a,b)=>Number(a.site.active===false)-Number(b.site.active===false)||b.stats.issues-a.stats.issues||String(a.site.name||'').localeCompare(String(b.site.name||''),'ko'));
     const filtered=allRows.filter(({site})=>!searchTerm||`${site.name||''} ${siteSlug(site)}`.toLowerCase().includes(searchTerm));
@@ -129,7 +151,8 @@
     qs('#adminRoot').innerHTML=`
       <section class="superadmin-home">
         <div class="hospital-overview-head"><div><span class="eyebrow">SUPER ADMIN</span><h1>전체 현황</h1><p>병원별 TV 상태와 송출 규모를 확인합니다.</p></div><div class="superadmin-head-actions"><button type="button" class="btn quiet" id="retryVideoCleanup">영상 파일 정리</button><button type="button" class="btn quiet" id="changeAdminPin">PIN 변경</button><button type="button" class="btn primary" id="openAddHospital">병원 추가</button></div></div>
-        <div class="hospital-overview-summary superadmin-summary"><span><b>${activeRows.length}</b><small>활성 병원</small></span><span><b>${totalDisplays}</b><small>TV</small></span><span class="${issues?'has-issue':''}"><b>${issues}</b><small>확인 필요</small></span><span class="${overallRisk.cls}" title="연결 TV 수에 따른 상대적 부하 · 실제 과금액 아님"><b>${overallRisk.label}</b><small>송출 부하 · 연결 ${online}대 기준</small></span></div>
+        <div class="hospital-overview-summary superadmin-summary"><span><b>${activeRows.length}<em>곳</em></b><small>활성 병원</small></span><span><b>${totalDisplays}<em>대</em></b><small>등록 TV</small></span><span class="${issues?'has-issue':''}"><b>${issues}<em>대</em></b><small>확인 필요</small></span><span class="${overallRisk.cls}" title="연결 TV 수에 따른 상대적 부하 · 실제 과금액 아님"><b>${overallRisk.label}</b><small>송출 부하 · 연결 ${online}대 기준</small></span></div>
+        ${overviewCharts(activeRows)}
         <div class="superadmin-hospital-section">
           <div class="superadmin-list-head"><h2>병원 현황</h2><div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명 검색" placeholder="병원명 검색" value="${esc(searchTerm)}"></div></div>
           <div class="hospital-overview-list">${filtered.map(({site,stats})=>`<div class="hospital-overview-item ${site.active===false?'is-inactive':stats.issues?'has-issue':''} ${selectedSiteId===site.id?'is-selected':''}"><button type="button" class="hospital-overview-row" data-site-summary="${site.id}" aria-expanded="${selectedSiteId===site.id?'true':'false'}"><span class="hospital-overview-identity"><b>${esc(site.name||'병원')}</b><small>${site.active===false?'비활성':!stats.total?'등록된 TV 없음':stats.issues?'점검 대상 있음':'확인 필요 없음'}</small></span><span class="hospital-overview-stat"><b>${stats.total}</b><small>TV</small></span><span class="hospital-overview-stat ${stats.issues?'has-issue':''}"><b>${site.active===false?'—':stats.issues}</b><small>확인 필요</small></span><span title="최근 연결 TV ${stats.online}대 기준 · 실제 과금 아님" class="hospital-overview-risk ${site.active===false?'risk-inactive':stats.risk.cls}">${site.active===false?'중지':!stats.total?'—':stats.risk.label}</span><span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span></button>${selectedSiteId===site.id?`<div class="superadmin-inline-summary" data-site-id="${esc(site.id)}">${renderSiteSummary(site)}</div>`:''}</div>`).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
@@ -186,10 +209,10 @@
     const stats=siteStats(site),isActive=site.active!==false,floors=floorRows(site);
     const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.slice(0,30).map(r=>esc(r.name||'TV')).join(' · ')}${f.rooms.length>30?' · 외 '+(f.rooms.length-30)+'대':''}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
     return `<aside class="superadmin-site-summary">
-      <div class="sa-detail-status"><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span>${isActive&&stats.updates?`<span class="sa-update-count">업데이트 확인 <b>${stats.updates}대</b></span>`:''}</div>
+      <div class="sa-detail-status"><span>등록일 <b>${esc(registrationDate(site))}</b></span><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span>${isActive&&stats.updates?`<span class="sa-update-count">업데이트 확인 <b>${stats.updates}대</b></span>`:''}</div>
       ${stats.issues&&isActive?`<div class="superadmin-attention has-issue"><b>${esc(issueHeadline(stats))}</b></div>`:''}
       <div class="superadmin-floor-summary"><div class="superadmin-subhead"><b>층별 TV 현황</b><small>전체 등록 층</small></div>${legend()}${floorHtml||'<p class="muted">등록된 층 또는 TV가 없습니다.</p>'}</div>
-      <details class="superadmin-maintenance"><summary><b>TV 진단 상세</b></summary><div class="superadmin-maintenance-body">${siteRooms(site.id).map(r=>`<p><b>${esc(r.name||'TV')}</b> · ${esc(roomDiagnosticSummary(r))}</p>`).join('')||'TV 없음'}</div></details>
+      <details class="superadmin-maintenance sa-diagnostics"><summary><b>TV 진단 상세</b></summary><div class="superadmin-maintenance-body"><div class="sa-diagnostic-table"><div class="sa-diagnostic-head"><span>TV 이름</span><span>진단 상태</span></div>${siteRooms(site.id).map(r=>`<div class="sa-diagnostic-row"><b>${esc(r.name||'TV')}</b><span>${esc(roomDiagnosticSummary(r))}</span></div>`).join('')||'<p class="muted">TV 없음</p>'}</div></div></details>
       <div class="superadmin-site-actions">${isActive?`<a class="btn primary superadmin-open-hospital" href="${esc(sitePath(site))}">병원 관리자 페이지 열기</a>`:''}<button type="button" class="btn quiet" data-toggle-site="${site.id}" data-next-active="${isActive?'false':'true'}">${isActive?'병원 비활성화':'병원 활성화'}</button></div>
       <details class="superadmin-maintenance"><summary><span><b>관리 도구</b><small>PIN, 백업, 삭제</small></span></summary><div class="superadmin-maintenance-body"><label class="field"><span>병원 관리자 PIN</span><div class="inline"><input id="selectedHospitalPin" type="password" inputmode="numeric" maxlength="6" placeholder="4~6자리" ${isActive?'':'disabled'}><button type="button" class="btn" data-save-site-pin="${site.id}" ${isActive?'':'disabled'}>PIN 변경</button></div></label><div class="inline"><button type="button" class="btn" data-export-site="${site.id}">설정 백업</button><label class="btn"><input type="file" accept="application/json" data-import-site="${site.id}" hidden>설정 복원</label><button type="button" class="btn" data-prune-logs>오래된 로그 정리</button></div>${!isActive?`<div class="danger-zone"><div><b>병원 삭제</b><small>비활성 병원만 삭제할 수 있습니다. 병원 소속 층·디스플레이·플레이리스트·환자 세션이 함께 삭제됩니다.</small></div><button type="button" class="btn danger" data-delete-site="${site.id}">병원 삭제</button></div>`:''}</div></details>
     </aside>`;
