@@ -821,3 +821,28 @@ body.superadmin-page .superadmin-home {gap:24px}
  body.superadmin-page .sa-business-grid>.sa-region-panel {padding:14px}
  body.superadmin-page .superadmin-home {gap:16px}
 }
+
+/* v18 — regional comparison table; preserve the search input while filtering. */
+body.superadmin-page .sa-region-heading {display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+body.superadmin-page .sa-region-heading small {color:var(--cs-subtle);font-size:12px;white-space:nowrap}
+body.superadmin-page .sa-region-panel .sa-region-table-head,
+body.superadmin-page .sa-region-panel .sa-region-row {display:grid;grid-template-columns:minmax(72px,1.2fr) 36px 36px minmax(66px,1fr);gap:8px;align-items:center;padding:10px 0}
+body.superadmin-page .sa-region-table-head {color:var(--cs-subtle);font-size:11px;border-bottom:1px solid var(--cs-border)}
+body.superadmin-page .sa-region-table-head>span:nth-child(2),
+body.superadmin-page .sa-region-table-head>span:nth-child(3),
+body.superadmin-page .sa-region-row>b {text-align:center}
+body.superadmin-page .sa-region-panel .sa-region-chart {gap:0}
+body.superadmin-page .sa-region-panel .sa-region-row {border-bottom:1px solid var(--cs-border);font-size:13px}
+body.superadmin-page .sa-region-panel .sa-region-row:last-child {border-bottom:0}
+body.superadmin-page .sa-region-row>b {font-weight:600;font-variant-numeric:tabular-nums}
+body.superadmin-page .sa-region-ratio {display:grid;grid-template-columns:minmax(0,1fr) 30px;align-items:center;gap:5px}
+body.superadmin-page .sa-region-ratio small {text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+body.superadmin-page .sa-region-ratio .sa-region-track {grid-column:auto;display:block;height:6px}
+body.superadmin-page .sa-business-grid {align-items:start}
+body.superadmin-page #hospitalResults {min-width:0}
+body.superadmin-page #hospitalResults>.hospital-overview-item:last-child {border-bottom:0}
+body.superadmin-page .sa-single-region {display:grid;grid-template-columns:minmax(0,1fr) repeat(2,minmax(54px,auto));gap:16px;align-items:center;border-top:1px solid var(--cs-border);padding-top:16px}
+body.superadmin-page .sa-single-region>strong {font-size:16px;overflow-wrap:anywhere}
+body.superadmin-page .sa-single-region>span {display:grid;gap:4px;text-align:center}
+body.superadmin-page .sa-single-region small {font-size:12px;color:var(--cs-subtle)}
+body.superadmin-page .sa-single-region b {font-size:24px;font-variant-numeric:tabular-nums;font-weight:650}
