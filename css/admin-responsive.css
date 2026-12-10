@@ -1191,3 +1191,14 @@ body.superadmin-page .sa-region-district-head {color:var(--cs-subtle);border-bot
 body.superadmin-page :is(.sa-region-district,.sa-region-district-head)>:first-child {overflow-wrap:anywhere}
 body.superadmin-page :is(.sa-region-district,.sa-region-district-head)>:not(:first-child) {text-align:center;font-variant-numeric:tabular-nums}
 body.superadmin-page .sa-region-district>b {font-weight:600}
+
+/* v33 — region rows use text and selection colour, not disclosure icons. */
+body.superadmin-page .sa-region-disclosure>summary {list-style:none}
+body.superadmin-page .sa-region-disclosure>summary::marker {content:""}
+body.superadmin-page .sa-region-disclosure>summary::-webkit-details-marker {display:none}
+body.superadmin-page .sa-region-disclosure .sa-region-name {display:block;min-width:0;overflow-wrap:anywhere}
+body.superadmin-page .sa-region-disclosure .sa-region-name::before {content:none;display:none}
+body.superadmin-page .sa-region-panel .sa-region-disclosure[open]>.sa-region-row {background:#e8eef5;color:var(--cs-heading)}
+@media(hover:hover) {
+  body.superadmin-page .sa-region-panel .sa-region-disclosure:not([open])>.sa-region-row:hover {background:#f4f7fa}
+}
