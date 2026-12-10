@@ -857,3 +857,54 @@ body.superadmin-page .sa-list-empty .btn {min-height:36px;font-size:12px}
 body.superadmin-page .sa-detail-empty {padding:16px 12px;margin:0;text-align:center;color:var(--cs-subtle);font-size:13px;line-height:1.5}
 body.superadmin-page .sa-no-tv {padding:12px;text-align:center;background:#f6f7f8;border-radius:5px}
 @media(max-width:480px){body.superadmin-page .sa-list-empty {min-height:180px;padding:20px 12px}}
+
+/* v20 — keep the diagnostics disclosure anchored when its body expands. */
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;
+}
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer>span {
+  min-width:0;overflow-wrap:anywhere;
+}
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer>details.tv-diagnostics-more,
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer>details.tv-diagnostics-more[open] {
+  display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin:0;
+}
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer>details.tv-diagnostics-more>summary {
+  display:block;box-sizing:border-box;width:100%;min-height:36px;position:relative;
+  padding:9px calc(var(--ui-icon-inset) + var(--ui-icon-size) + 12px) 9px 0;
+  line-height:1.5;text-align:left;
+}
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer>details.tv-diagnostics-more>summary::after {
+  top:50%;inset-inline-end:var(--ui-icon-inset);transform:translateY(-50%);
+}
+body.hospital-page .tv-diagnostics-simple .tv-diag-footer>details.tv-diagnostics-more[open]>summary::after {
+  top:50%;inset-inline-end:var(--ui-icon-inset);transform:translateY(-50%) rotate(180deg);
+}
+
+/* v21 — constrain native mobile time controls to their operating-hours card. */
+body.hospital-page .operating-list {
+  box-sizing:border-box;min-width:0;max-width:100%;
+  grid-template-columns:minmax(0,1fr);
+}
+body.hospital-page .operating-row {
+  box-sizing:border-box;min-width:0;
+}
+@media(max-width:620px) {
+  body.hospital-page .operating-row {
+    width:100%;max-width:100%;grid-template-columns:34px minmax(0,1fr);
+  }
+  body.hospital-page .operating-row>input[type="time"] {
+    grid-column:1/-1;display:block;box-sizing:border-box;
+    width:100%;min-width:0;max-width:100%;
+    inline-size:100%;min-inline-size:0;max-inline-size:100%;
+    margin-inline:0;justify-self:stretch;
+    -webkit-appearance:none;appearance:none;
+    font-size:16px;text-align:left;
+  }
+  body.hospital-page .operating-row>input[type="time"]::-webkit-date-and-time-value {
+    min-width:0;min-inline-size:0;text-align:left;
+  }
+  body.hospital-page .operating-row>input[type="time"]::-webkit-datetime-edit {
+    min-width:0;min-inline-size:0;padding:0;
+  }
+}
