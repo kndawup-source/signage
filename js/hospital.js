@@ -931,9 +931,9 @@
     const n=floorNumber(g),online=rooms.filter(staffIsOnline).length;
     return `<section class="hospital-floor-detail">
       <div class="hospital-floor-detail-head">
-        <div class="hospital-floor-detail-intro"><b>${n}층 · ${esc(g.name||`${n}층`)}</b><span>${esc(g.content_intro||'도면에서 TV나 공간을 누르면 지금 영상과 설명을 볼 수 있습니다.')}</span></div>
-        <div class="hospital-floor-detail-actions"><div class="hospital-floor-detail-stats" data-floor-stats="${esc(g.id)}">${tvCountChips(sum)}</div></div>
-        ${(g.role_label||groupContentTopics(g).length)?`<div class="hospital-floor-detail-context">${g.role_label?`<span class="floor-role-chip">${esc(g.role_label)}</span>`:''}${groupContentTopicsMarkup(g)}</div>`:''}
+        <div class="hospital-floor-detail-intro"><b>${n}층 · ${esc(g.name||`${n}층`)}</b><span class="floor-tv-total" data-floor-total="${esc(g.id)}">TV ${sum.total}대</span></div>
+        <div class="hospital-floor-detail-actions"><div class="hospital-floor-detail-stats" data-floor-stats="${esc(g.id)}">${floorStatusSummaryMarkup(sum)}</div></div>
+        ${(g.content_intro||g.role_label||groupContentTopics(g).length)?`<div class="hospital-floor-detail-context"><div class="floor-purpose-copy"><small>송출 목적${g.role_label?' · '+esc(g.role_label):''}</small>${g.content_intro?`<strong>${esc(g.content_intro)}</strong>`:''}</div>${groupContentTopicsMarkup(g)}</div>`:'<p class="floor-purpose-guide">도면에서 TV나 공간을 누르면 지금 영상과 설명을 볼 수 있습니다.</p>'}
       </div>
       ${asset?`<div class="building-floorplan-wrap floor-activation-shell">
         <div class="floor-plan-stage building-floor-plan-stage is-floor-activating">
@@ -948,11 +948,14 @@
       ${unplaced.length?`<div class="building-plan-foot"><span>위치 미설정 ${unplaced.length}대</span> ${unplaced.map(r=>`<button type="button" class="btn small" data-unplaced-open="${esc(r.id)}">${esc(r.name)} · 위치 지정</button>`).join('')}</div>`:''}
     </section>`;
   }
-  // 상태 요약 칩: TV 수 + 0이 아닌 분류만 (정상 송출은 항상 표시)
-  function tvCountChips(c){
-    const chips=[`<span>TV <b>${c.total}</b></span>`];
-    TV_CAT_ORDER.forEach(cat=>{if(cat==='live'||c[cat])chips.push(`<span class="tv-chip tv-chip-${cat}">${TV_CAT_LABEL[cat]} <b>${c[cat]}</b></span>`);});
-    return chips.join('');
+  // 각 층의 등록 TV 전체를 100%로 표현하며, 0대인 유형은 생략한다.
+  function floorStatusSummaryMarkup(c){
+    const cats=TV_CAT_ORDER.filter(cat=>c[cat]>0);
+    if(!c.total||!cats.length)return '<p class="floor-status-empty">등록된 TV 없음</p>';
+    const summary=cats.map(cat=>`${TV_CAT_LABEL[cat]} ${c[cat]}대`).join(' · ');
+    const segments=cats.map(cat=>`<span class="floor-status-segment floor-status-${cat}" style="flex:${c[cat]} 0 0%"></span>`).join('');
+    const legend=cats.map(cat=>`<span class="floor-status-item tv-chip-${cat}"><i class="floor-status-key floor-status-${cat}" aria-hidden="true"></i>${TV_CAT_LABEL[cat]} <b>${c[cat]}</b></span>`).join('');
+    return `<div class="floor-status-track" role="img" aria-label="${esc(summary)}">${segments}</div><div class="floor-status-counts">${legend}</div>`;
   }
   const tvStatusCategory=(room)=>tvCat(room);
   // 접힌 상태에서도 보이는 한 줄 요약 (0인 분류는 생략, 정상 송출은 항상 표시)
@@ -2711,7 +2714,7 @@
     const ungroupedRooms=state.rooms.filter(r=>!r.group_id);
     if(ungroupedRooms.length&&!floorGroups.has('ungrouped'))floorGroups.set('ungrouped',{rooms:ungroupedRooms});
     qsa('[data-ops-floor-status]').forEach(el=>{const group=floorGroups.get(String(el.dataset.opsFloorStatus));if(!group)return;const rs=group.rooms;const dots=floorStatusDots(rs);if(el.dataset.floorDotsMarkup!==dots){el.innerHTML=dots;el.dataset.floorDotsMarkup=dots;}el.closest('.hospital-floor-row')?.classList.toggle('has-issue',rs.some(r=>tvCat(r)==='issue'));});
-    qsa('[data-floor-stats]').forEach(el=>{const g=state.groups.find(x=>x.id===el.dataset.floorStats);if(g)el.innerHTML=tvCountChips(tvCounts(roomsForFloorGroup(g)));});
+    qsa('[data-floor-stats]').forEach(el=>{const g=state.groups.find(x=>x.id===el.dataset.floorStats);if(g){const counts=tvCounts(roomsForFloorGroup(g));el.innerHTML=floorStatusSummaryMarkup(counts);const total=el.closest('.hospital-floor-detail-head')?.querySelector('[data-floor-total]');if(total)total.textContent=`TV ${counts.total}대`;}});
     groupedRooms().forEach(g=>paintStaffGroup(g));
     /* 도면 공간 색도 같은 5초 주기로 다시 칠한다 */
     qsa('.building-floor-plan-stage .floor-space-overlay[data-floor-space]:not(.is-editable)').forEach(el=>{const sp=state.floorSpaces.find(x=>x.id===el.dataset.floorSpace);if(!sp)return;const st=floorSpaceBroadcastStatus(sp);['live','standby','unpaired','issue','manual','empty'].forEach(k=>el.classList.toggle(`status-${k}`,st.key===k));const t=`${sp.name} · ${st.label}`;if(el.title!==t){el.title=t;el.setAttribute('aria-label',t);}});

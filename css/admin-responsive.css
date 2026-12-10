@@ -1062,3 +1062,46 @@ body.superadmin-page .superadmin-summary>span.has-issue b {color:var(--tv-issue-
   body.hospital-page .floor-tv-tools .floor-tv-selection-row {grid-template-columns:minmax(0,1fr) auto}
   body.hospital-page .floor-tv-selection-row>label {grid-column:1/-1}
 }
+
+/* v27 — floor title, compact 100% status strip, plain purpose block. */
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-head {grid-template-columns:minmax(0,1fr);gap:14px;padding-bottom:16px}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-intro>b {color:var(--cs-heading);font-size:20px;line-height:1.4;overflow-wrap:anywhere}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-actions {width:100%;justify-self:stretch;display:block}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-intro {
+  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:5px 16px;
+}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-intro>b {flex:1 1 160px;min-width:0}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-intro>.floor-tv-total {
+  white-space:nowrap;color:var(--cs-text);font-weight:600;font-size:14px;font-variant-numeric:tabular-nums;
+}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-stats {
+  display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;gap:8px;
+  background:none;border:0;border-radius:0;padding:0;box-sizing:border-box;
+}
+body.hospital-page .floor-status-track {display:flex;height:8px;width:100%;border-radius:3px;overflow:hidden;gap:0}
+body.hospital-page .floor-status-segment {min-width:0;height:100%;box-shadow:inset -1px 0 0 #fff}
+body.hospital-page .floor-status-segment:last-child {box-shadow:none}
+body.hospital-page .floor-status-live {background:var(--tv-live)}
+body.hospital-page .floor-status-standby {background:var(--tv-standby)}
+body.hospital-page .floor-status-unpaired {background:#c5cdd5}
+body.hospital-page .floor-status-issue {background:var(--tv-issue)}
+body.hospital-page .floor-status-manual {background:var(--tv-manual)}
+body.hospital-page .floor-status-counts {display:flex;flex-wrap:wrap;gap:5px 14px;align-items:center}
+body.hospital-page .floor-status-item {display:inline-flex;align-items:center;gap:5px;color:var(--cs-subtle);font-size:12px;white-space:nowrap;line-height:1.5}
+body.hospital-page .floor-status-item b {font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--cs-text)}
+body.hospital-page .floor-status-item.tv-chip-issue,body.hospital-page .floor-status-item.tv-chip-issue b {color:var(--tv-issue-ink)}
+body.hospital-page .floor-status-key {width:7px;height:7px;border-radius:50%;flex:0 0 7px}
+body.hospital-page .floor-status-key.floor-status-unpaired {background:transparent;border:1.5px solid var(--tv-unpaired);box-sizing:border-box}
+body.hospital-page .floor-status-empty {margin:0;color:var(--cs-subtle);font-size:13px}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;width:100%}
+body.hospital-page .hospital-unified-ops .floor-purpose-copy {display:grid;gap:4px;min-width:0}
+body.hospital-page .hospital-unified-ops .floor-purpose-copy small {font-size:12px;color:var(--cs-subtle);font-weight:500}
+body.hospital-page .hospital-unified-ops .floor-purpose-copy strong {font-size:14px;color:var(--cs-text);font-weight:600;line-height:1.5;overflow-wrap:anywhere}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context .floor-content-topics.compact {display:grid;gap:3px;width:100%;min-width:0}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context .floor-content-topics>small {font-weight:500}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context .floor-content-topics ul {display:block;line-height:1.65}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context .floor-content-topics li {display:inline;border:0;background:none;border-radius:0;padding:0;font-weight:400;color:var(--cs-subtle);font-size:13px;overflow-wrap:anywhere}
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context .floor-content-topics li+li::before {display:inline;position:static;content:" · ";background:none;width:auto;height:auto;margin:0;color:var(--cs-subtle)}
+body.hospital-page .hospital-unified-ops .floor-purpose-guide {font-size:13px;color:var(--cs-subtle);margin:0}
+
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-context {border-top:1px solid var(--cs-border);padding-top:12px}
