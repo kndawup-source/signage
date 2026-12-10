@@ -533,13 +533,21 @@
         return needs?{value:`업데이트 필요 (최신 v${desktopLatestVersion})`,tone:'warn',needs}:{value:desktopLatestVersion?'최신 버전':'확인됨',tone:'good',needs};
     }
   }
+  // Presentation only: retain the original timestamps and health thresholds.
+  function reportAgeText(age){
+    const seconds=Math.max(0,Math.floor(age));
+    if(seconds<60)return seconds===0?'방금 전':`${seconds}초 전`;
+    if(seconds<3600)return `${Math.floor(seconds/60)}분 전`;
+    if(seconds<86400)return `${Math.floor(seconds/3600)}시간 전`;
+    return `${Math.floor(seconds/86400)}일 전`;
+  }
   function desktopIsFresh(r){const t=r?.desktop?.reported_at?new Date(r.desktop.reported_at).getTime():NaN;return Number.isFinite(t)&&monitor.serverNow()-t<=12*60*1000;}
   function desktopDiagHtml(r){
     const d=r?.desktop;if(!d)return '';
     const rep=d.report||{},pb=rep.playback||{},disp=rep.display||{};
     const seen=d.reported_at?new Date(d.reported_at).getTime():NaN;
     const age=Number.isFinite(seen)?Math.max(0,Math.floor((monitor.serverNow()-seen)/1000)):null,fresh=desktopIsFresh(r);
-    const ageText=age===null?'보고 없음':age<60?`${age}초 전`:age<3600?`${Math.floor(age/60)}분 전`:`${Math.floor(age/3600)}시간 전`;
+    const ageText=age===null?'보고 없음':reportAgeText(age);
     const conn=fresh?{value:`마지막 연결 ${ageText}`,tone:'good'}:{value:`응답 없음 · 마지막 연결 ${ageText}`,tone:'bad'};
     let play;
     if(!fresh)play={value:'확인 불가',tone:'neutral'};
@@ -660,7 +668,7 @@
     const ms=new Date(r.last_seen_at).getTime();
     if(!Number.isFinite(ms))return '최근 연결 기록 없음';
     const age=Math.max(0,Math.floor((monitor.serverNow()-ms)/1000));
-    return age<60?`마지막 보고 ${age}초 전`:`마지막 보고 ${Math.floor(age/60)}분 전`;
+    return `마지막 보고 ${reportAgeText(age)}`;
   }
   function roomIssueReason(r){
     const mode=displayControlMode(r);
