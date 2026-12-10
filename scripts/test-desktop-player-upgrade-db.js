@@ -17,13 +17,9 @@ if (process.env.DATABASE_URL) { console.log('SKIP: 이 스크립트는 DB 를 �
 const ROOT = path.resolve(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const schema = read('supabase/schema.sql');
-const m122 = read('supabase/v2.36.9-desktop-player-1.2.2.sql');
-const m123 = read('supabase/v2.36.9-desktop-player-1.2.3.sql');
-const m124 = read('supabase/v2.36.9-desktop-player-1.2.4.sql');
-const m127 = read('supabase/v2.36.9-desktop-player-1.2.7.sql');
-const mAudio=read('supabase/v2.36.9-audio-control.sql'), m129=read('supabase/v2.36.9-stability-1.2.9.sql');
-const suffix = m122 + m123 + m124 + m127 + mAudio + m129;
-if (!schema.endsWith(suffix)) throw new Error('schema.sql 끝부분이 1.2.2+1.2.3+1.2.4 마이그레이션과 다릅니다');
+const migrations = require('./migration-chain').slice(1);
+const suffix = migrations.map(n=>read('supabase/'+n)).join('');
+if (!schema.endsWith(suffix)) throw new Error('schema.sql migration tail mismatch');
 const base = schema.slice(0, schema.length - suffix.length);
 
 const STUBS = `
@@ -97,17 +93,11 @@ function concurrency(db, label) {
     await c.query(base);
     await c.query(SEED);
     const before = (await c.query(SNAP)).rows[0].snap;
-    await c.query(m122);
-    await c.query(m123);
-    await c.query(m123);
-    await c.query(m124);
-    await c.query(m124);
-    await c.query(m127);
-    await c.query(m127);
-    await c.query(mAudio);
-    await c.query(mAudio);
-    await c.query(m129);
-    await c.query(m129);
+    for (const name of migrations) {
+      const migration=read('supabase/'+name);
+      await c.query(migration);
+      await c.query(migration);
+    }
     const after = (await c.query(SNAP)).rows[0].snap;
     if (before !== after) throw new Error(`기존 데이터 변경됨\nbefore ${before}\nafter  ${after}`);
     console.log(`PASS  업그레이드 2.36.9 → 1.2.2 → 1.2.3 → 1.2.4 → 1.2.7(2회): 기존 데이터 보존 (${TABLES.join(', ')})`);

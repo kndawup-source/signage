@@ -46,4 +46,5 @@ BEGIN
  EXCEPTION WHEN insufficient_privilege THEN NULL;
  END;
 END $$;
+SELECT 'PASS: contract save, stale revision, date validation and staff isolation';
 ROLLBACK;
