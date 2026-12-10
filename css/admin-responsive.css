@@ -975,3 +975,90 @@ body.superadmin-page .sa-segment-manual {
   background:repeating-linear-gradient(135deg,#697786 0px,#697786 4px,#788694 4px,#788694 8px);
   color:#fff;
 }
+
+/* v24 — clear hierarchy for filters, remote controls, and media settings. */
+body.hospital-page .floor-ops-tv-heading {gap:6px 12px;flex-wrap:wrap}
+body.hospital-page .floor-tv-tools {gap:14px;padding:12px 0 16px}
+body.hospital-page .floor-tv-selection-row {border-top:1px solid var(--cs-border);padding-top:12px}
+body.hospital-page .floor-tv-command-row {border-top:1px solid var(--cs-border);padding-top:12px;gap:8px}
+body.hospital-page .floor-tv-command-label {flex:0 0 100%;font-size:13px;color:var(--cs-subtle);font-weight:600}
+body.hospital-page .floor-tv-tools .btn {min-width:0;white-space:normal;line-height:1.4;overflow-wrap:normal;word-break:keep-all}
+body.hospital-page .floor-tv-command-row>.btn {font-size:13px;font-weight:500}
+body.hospital-page .media-work-apply {gap:16px}
+body.hospital-page .media-work-apply .media-work-section-head {margin:0;padding-bottom:12px;border-bottom:1px solid var(--cs-border)}
+body.hospital-page .media-work-apply .media-target-picker {
+  border:0;border-radius:0;background:transparent;padding:0;gap:10px;box-shadow:none;
+}
+body.hospital-page .media-work-apply .media-target-heading strong {font-size:14px;font-weight:600;color:var(--cs-text)}
+body.hospital-page .media-work-apply .media-linked-target {background:none;padding:0;margin:0;color:var(--cs-subtle);font-weight:500;overflow-wrap:anywhere}
+body.hospital-page .media-work-apply .media-target-fields {min-width:0;grid-template-columns:minmax(0,1fr)}
+body.hospital-page .media-work-apply .media-bulk-apply {border:0;border-top:1px solid var(--cs-border);border-radius:0;background:transparent;padding:0;margin:0}
+body.hospital-page .media-work-apply .media-bulk-apply>summary {padding-block:12px}
+body.hospital-page .media-work-bulk-action {display:flex;justify-content:flex-end;margin-top:12px}
+body.hospital-page .media-work-manage details>p {margin:12px 0 16px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+body.hospital-page .media-work-manage .media-work-edit {
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;
+  border-top:1px solid var(--cs-border);padding-top:14px;margin-top:16px;
+}
+body.hospital-page .media-work-manage h4 {font-size:14px;font-weight:600;margin:0 0 4px;grid-column:1/-1}
+body.hospital-page .media-work-manage .media-work-edit> :is(input,select,button) {min-width:0;max-width:100%;box-sizing:border-box}
+body.hospital-page .media-work-manage :is(#mediaWorkEditVideo,#mediaSelectedThumb,#mediaGenerateMissingThumbs,#mediaWorkUploadFile,progress) {grid-column:1/-1;width:100%}
+body.hospital-page .media-work-manage #mediaWorkEditName {width:100%}
+body.hospital-page .media-work-manage #mediaWorkUploadDrop {grid-template-columns:repeat(2,minmax(0,1fr))}
+body.hospital-page .media-work-manage .btn {white-space:normal;word-break:keep-all;overflow-wrap:anywhere;line-height:1.4}
+body.hospital-page .media-work-maintenance {border-top:1px solid var(--cs-border);margin-top:18px;padding-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+body.hospital-page .media-work-maintenance h4 {margin:0}
+@media(max-width:620px) {
+  body.hospital-page .floor-tv-tools {gap:12px}
+  body.hospital-page .floor-tv-tools .floor-tv-selection-row>label {min-height:28px}
+  body.hospital-page .floor-tv-command-row {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.hospital-page .floor-tv-command-label {grid-column:1/-1}
+  body.hospital-page .floor-tv-command-row>.btn {width:100%;min-height:40px}
+  body.hospital-page .media-work-apply-current>.btn,body.hospital-page .media-work-bulk-action>.btn {width:100%}
+}
+@media(max-width:400px) {
+  body.hospital-page .media-work-manage .media-work-edit,body.hospital-page .media-work-manage #mediaWorkUploadDrop {grid-template-columns:minmax(0,1fr)}
+  body.hospital-page .media-work-manage .media-work-edit>.btn {width:100%}
+}
+
+/* v25 — use brand colour for hierarchy rather than additional framing. */
+body:is(.hospital-page,.superadmin-page) {
+  --cs-action:#243d55;--cs-action-hover:#1b3248;
+  --cs-group:#e8eef5;--cs-heading:#243d55;
+}
+body:is(.hospital-page,.superadmin-page) .btn.primary:not(:disabled) {
+  background:var(--cs-action);border-color:var(--cs-action);color:#fff;
+}
+body:is(.hospital-page,.superadmin-page) .btn.primary:hover:not(:disabled) {
+  background:var(--cs-action-hover);border-color:var(--cs-action-hover);
+}
+body.hospital-page .floor-tv-tools .floor-tv-selection-row {
+  background:var(--cs-group);border:0;border-radius:8px;padding:12px;
+  grid-template-columns:auto minmax(0,1fr) auto;gap:8px;
+}
+body.hospital-page .floor-tv-selection-label {
+  grid-column:1/-1;color:var(--cs-heading);font-size:14px;font-weight:650;
+}
+body.hospital-page .floor-tv-selection-row #floorTvApply:not(:disabled),
+body.hospital-page .media-work-manage #mediaWorkUpload:not(:disabled) {
+  background:var(--cs-action);border-color:var(--cs-action);color:#fff;
+}
+body.hospital-page .floor-tv-command-label {color:var(--cs-heading);font-weight:650;font-size:14px}
+body.hospital-page .floor-tv-command-row>.btn {background:#f4f7fa;border-color:#d4dfe8;color:#30495f}
+body.hospital-page .floor-tv-command-row>.btn:hover:not(:disabled) {background:#e4edf5;border-color:#aebfce}
+body.hospital-page .media-work-apply .media-work-section-head h3,
+body.hospital-page .media-work-panel .media-work-section-head h3,
+body.hospital-page .media-work-manage details>summary {color:var(--cs-heading)}
+body.hospital-page .media-work-apply .media-work-section-head {
+  background:var(--cs-group);border:0;border-radius:7px;padding:12px;
+}
+body.hospital-page .media-work-apply details.media-bulk-apply>summary {color:var(--cs-heading)}
+body.hospital-page .media-work-manage h4 {color:var(--cs-heading);font-weight:650}
+body.hospital-page .media-work-maintenance {color:var(--cs-subtle)}
+body.superadmin-page .sa-hospital-table>.sa-table-head {background:#e8eef5;color:#405a70}
+body.superadmin-page .sa-hospital-table .sa-table-row:hover {background:#f4f7fa}
+body.superadmin-page .superadmin-summary>span.has-issue b {color:var(--tv-issue-ink)}
+@media(max-width:620px) {
+  body.hospital-page .floor-tv-tools .floor-tv-selection-row {grid-template-columns:minmax(0,1fr) auto}
+  body.hospital-page .floor-tv-selection-row>label {grid-column:1/-1}
+}
