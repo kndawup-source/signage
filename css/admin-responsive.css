@@ -846,3 +846,14 @@ body.superadmin-page .sa-single-region>strong {font-size:16px;overflow-wrap:anyw
 body.superadmin-page .sa-single-region>span {display:grid;gap:4px;text-align:center}
 body.superadmin-page .sa-single-region small {font-size:12px;color:var(--cs-subtle)}
 body.superadmin-page .sa-single-region b {font-size:24px;font-variant-numeric:tabular-nums;font-weight:650}
+
+/* v19 — deliberate empty states, without orphaned column headings. */
+body.superadmin-page .sa-hospital-table.is-empty>.sa-table-head {display:none}
+body.superadmin-page .sa-list-empty {display:grid;justify-items:center;align-content:center;gap:12px;text-align:center;min-height:200px;padding:24px 16px;box-sizing:border-box}
+body.superadmin-page .sa-list-empty>svg {color:#83909c}
+body.superadmin-page .sa-list-empty strong {display:block;font-size:15px;font-weight:650;color:var(--cs-text)}
+body.superadmin-page .sa-list-empty p {margin:6px 0 0;font-size:13px;line-height:1.5;color:var(--cs-subtle);overflow-wrap:anywhere}
+body.superadmin-page .sa-list-empty .btn {min-height:36px;font-size:12px}
+body.superadmin-page .sa-detail-empty {padding:16px 12px;margin:0;text-align:center;color:var(--cs-subtle);font-size:13px;line-height:1.5}
+body.superadmin-page .sa-no-tv {padding:12px;text-align:center;background:#f6f7f8;border-radius:5px}
+@media(max-width:480px){body.superadmin-page .sa-list-empty {min-height:180px;padding:20px 12px}}
