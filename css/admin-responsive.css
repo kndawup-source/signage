@@ -1105,3 +1105,18 @@ body.hospital-page .hospital-unified-ops .hospital-floor-detail-context .floor-c
 body.hospital-page .hospital-unified-ops .floor-purpose-guide {font-size:13px;color:var(--cs-subtle);margin:0}
 
 body.hospital-page .hospital-unified-ops .hospital-floor-detail-context {border-top:1px solid var(--cs-border);padding-top:12px}
+
+/* v28 — match the hospital floor status strip; white separators do not affect weights. */
+body.superadmin-page .sa-composition {gap:8px}
+body.superadmin-page .sa-composition-head {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:5px 12px}
+body.superadmin-page .sa-composition-head h3 {font-size:16px;color:var(--cs-heading);font-weight:650;margin:0;line-height:1.4}
+body.superadmin-page .sa-composition-head>span {white-space:nowrap;font-size:14px;font-weight:600;color:var(--cs-text);font-variant-numeric:tabular-nums}
+body.superadmin-page .sa-composition .sa-status-bar {height:8px;border-radius:3px;gap:0}
+body.superadmin-page .sa-composition .sa-segment {min-width:0;height:100%;box-shadow:inset -1px 0 0 #fff}
+body.superadmin-page .sa-composition .sa-segment:last-child {box-shadow:none}
+body.superadmin-page .sa-composition .sa-segment-manual {background:var(--tv-manual)}
+body.superadmin-page .sa-composition-legend {gap:5px 14px;line-height:1.5}
+body.superadmin-page .sa-composition-legend .sa-tv-dot {width:7px;height:7px;flex-basis:7px}
+body.superadmin-page .sa-composition-legend .sa-composition-issue,
+body.superadmin-page .sa-composition-legend .sa-composition-issue b {color:var(--tv-issue-ink)}
+body.superadmin-page .sa-composition-legend:empty {display:none}

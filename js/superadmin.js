@@ -121,10 +121,10 @@
   }
   function statusBar(counts,total){
     if(!total)return '<div class="sa-no-tv">등록된 TV 없음</div>';
-    const description=categories.map(c=>categoryLabels[c]+' '+counts[c]+'대 ('+(counts[c]/total*100).toFixed(1)+'%)').join(' · ');
+    const description=categories.filter(c=>counts[c]>0).map(c=>categoryLabels[c]+' '+counts[c]+'대 ('+(counts[c]/total*100).toFixed(1)+'%)').join(' · ');
     return `<span class="sa-status-bar" role="img" aria-label="${esc(description)}">${categories.filter(c=>counts[c]>0).map(c=>{
       const percent=counts[c]/total*100;
-      return `<span class="sa-segment sa-segment-${c}" style="flex:${counts[c]} 0 0%" title="${esc(categoryLabels[c]+' '+counts[c]+'대 · '+percent.toFixed(1)+'%')}">${percent>=12?Math.round(percent)+'%':''}</span>`;
+      return `<span class="sa-segment sa-segment-${c}" style="flex:${counts[c]} 0 0%" title="${esc(categoryLabels[c]+' '+counts[c]+'대 · '+percent.toFixed(1)+'%')}"></span>`;
     }).join('')}</span>`;
   }
   function operationSummary(site,stats){
@@ -139,7 +139,7 @@
   }
   function tvComposition(rooms){
     const counts=statusBreakdown(rooms);
-    return '<div class="sa-composition">'+statusBar(counts,rooms.length)+'<div class="sa-composition-legend">'+categories.map(c=>'<span><i class="sa-tv-dot sa-'+c+'"></i>'+categoryLabels[c]+' <b>'+counts[c]+'</b></span>').join('')+'</div></div>';
+    return '<div class="sa-composition"><div class="sa-composition-head"><h3>TV 운영 현황</h3><span>TV '+rooms.length+'대</span></div>'+statusBar(counts,rooms.length)+'<div class="sa-composition-legend">'+categories.filter(c=>counts[c]>0).map(c=>'<span class="sa-composition-'+c+'"><i class="sa-tv-dot sa-'+c+'" aria-hidden="true"></i>'+categoryLabels[c]+' <b>'+counts[c]+'</b></span>').join('')+'</div></div>';
   }
   function regionOf(site){return String(contracts.get(site.id)?.region||'').trim();}
   function regionGroups(rows){
@@ -357,7 +357,7 @@
     const stats=siteStats(site),isActive=site.active!==false,floors=floorRows(site);
     const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.slice(0,30).map(r=>esc(r.name||'TV')).join(' · ')}${f.rooms.length>30?' · 외 '+(f.rooms.length-30)+'대':''}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
     return `<aside class="superadmin-site-summary">
-      ${isActive?'<section class="sa-detail-composition"><h3>TV 운영 현황</h3>'+tvComposition(siteRooms(site.id))+'</section>':''}
+      ${isActive?'<section class="sa-detail-composition">'+tvComposition(siteRooms(site.id))+'</section>':''}
       ${contractSection(site)}
       <div class="sa-detail-status"><span>등록일 <b>${esc(registrationDate(site))}</b></span><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span>${isActive&&stats.updates?`<span class="sa-update-count">업데이트 확인 <b>${stats.updates}대</b></span>`:''}</div>
       ${stats.issues&&isActive?`<div class="superadmin-attention has-issue"><b>${esc(issueHeadline(stats))}</b></div>`:''}
