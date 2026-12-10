@@ -408,3 +408,84 @@ body.hospital-page .space-simple-inspector .space-simple-more summary {
 body.hospital-page .space-simple-inspector .space-simple-more summary::after {
   inset-inline-end:var(--ui-icon-inset);
 }
+
+/* v6 — search composite: one border, actual magnifier, aligned native clear control. */
+body.hospital-page .media-work-search {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-width:0;
+  box-sizing:border-box;
+  min-height:var(--ui-control);
+  padding:0 12px;
+  background:#fff;
+  border:1px solid #d8dfe6;
+  border-radius:6px;
+}
+body.hospital-page .media-work-search>span {
+  display:block;
+  flex:0 0 16px;
+  width:16px;
+  height:16px;
+  font-size:0;
+  color:transparent;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2365717e' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m16 16 4 4'/%3E%3C/svg%3E") center/contain no-repeat;
+  pointer-events:none;
+}
+body.hospital-page .media-work-search>input[type=search] {
+  flex:1 1 0;
+  width:100%;
+  min-width:0;
+  min-height:calc(var(--ui-control) - 2px);
+  padding:8px 0;
+  margin:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  outline:0;
+  line-height:1.4;
+}
+body.hospital-page .media-work-search:focus-within {
+  border-color:#809ab2;
+  outline:2px solid #456b96;
+  outline-offset:2px;
+}
+body.hospital-page .media-work-search>input[type=search]::placeholder {color:#697580;opacity:1}
+
+/* v7 — selected cards use one whole-surface treatment, not accent stripes. */
+body.hospital-page .hospital-unified-ops .hospital-floor-list>.hospital-floor-row.is-selected,
+body.hospital-page .space-simple-inspector .space-simple-tv-card.is-map-selected-tv,
+body.hospital-page .media-floor-card.is-active {
+  background:#edf0f3;
+  border-color:#aab5c0;
+  box-shadow:none;
+}
+body.hospital-page .hospital-unified-ops .hospital-floor-row.is-selected :is(.hospital-floor-number,.hospital-floor-name) {
+  color:var(--cs-text);
+}
+body.hospital-page .hospital-unified-ops .hospital-floor-row.is-selected .hospital-floor-chevron {
+  color:#65717e;
+  transform:none;
+}
+body.hospital-page .hospital-unified-ops .hospital-floor-list>.hospital-floor-row.is-selected::after {
+  display:none;
+  animation:none;
+}
+body.hospital-page .hospital-floor-fast-actions {align-items:stretch}
+body.hospital-page .hospital-floor-fast-actions>.btn {
+  margin:0;
+  word-break:keep-all;
+  overflow-wrap:normal;
+  min-height:var(--ui-control);
+}
+@media(max-width:760px) {
+  body.hospital-page .hospital-floor-fast-actions {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+    width:100%;
+  }
+  body.hospital-page .hospital-floor-fast-actions>.btn {width:100%;min-width:0}
+  body.hospital-page .hospital-floor-fast-actions>.hospital-layout-edit-toggle {grid-column:1/-1}
+}
