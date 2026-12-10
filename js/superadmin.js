@@ -17,7 +17,7 @@
   const monitor=Signage.createLiveMonitor({onUpdate:()=>load().catch(()=>{})});
   let state={sites:[],rooms:[],groups:[],spaces:[]};
   let selectedSiteId=null;
-  let searchTerm='',regionFilter=null;
+  let searchTerm='',regionFilter=null,regionsExpanded=false;
   let toggling=false, refreshPending=false;
   const categories=['live','standby','unpaired','issue','manual'];
   const categoryLabels={live:'정상 송출',standby:'대기 중',unpaired:'미연결',issue:'확인 필요',manual:'직접 관리'};
@@ -153,8 +153,9 @@
   }
   function regionOverview(rows){
     if(contractError)return '<section class="sa-region-panel"><h2>지역별 현황</h2><p>지역 정보를 불러오지 못했습니다.</p></section>';
-    const groups=regionGroups(rows);
-    return '<section class="sa-region-panel"><h2>지역별 서비스 현황</h2><p>활성 병원 기준 · 전체 대비 병원 비율</p><div class="sa-region-chart">'+(groups.map(g=>'<div class="sa-region-row"><span>'+esc(g.label)+'</span><small>병원 <b>'+g.count+'</b> · TV <b>'+g.tv+'</b></small><div class="sa-region-track" role="img" aria-label="'+esc(g.label+' 전체 활성 병원 대비 '+Math.round(g.count/rows.length*100)+'%')+'"><span class="'+(!g.key?'is-unknown':'')+'" style="width:'+g.count/rows.length*100+'%"></span></div></div>').join('')||'<p>활성 병원 없음</p>')+'</div></section>';
+    const groups=regionGroups(rows),shown=regionsExpanded?groups:groups.slice(0,4);
+    const chart=shown.map(g=>'<div class="sa-region-row"><span>'+esc(g.label)+'</span><small>병원 <b>'+g.count+'</b> · TV <b>'+g.tv+'</b></small><div class="sa-region-track" role="img" aria-label="'+esc(g.label+' 전체 활성 병원 대비 '+Math.round(g.count/rows.length*100)+'%')+'"><span class="'+(!g.key?'is-unknown':'')+'" style="width:'+g.count/rows.length*100+'%"></span></div></div>').join('');
+    return '<section class="sa-region-panel"><h2>지역별 서비스 현황</h2><p>활성 병원 기준 · 전체 대비 병원 비율</p><div id="saRegionChart" class="sa-region-chart'+(regionsExpanded?' is-expanded':'')+'">'+(chart||'<p>활성 병원 없음</p>')+'</div>'+(groups.length>4?'<button type="button" class="sa-region-more" id="toggleRegions" aria-expanded="'+regionsExpanded+'" aria-controls="saRegionChart">'+(regionsExpanded?'접기':'전체 지역 보기 · '+groups.length)+'</button>':'')+'</section>';
   }
   function regionButtons(rows){
     if(contractError)return '';
@@ -180,16 +181,18 @@
   const dateLabel=d=>d?String(d).replaceAll('-','.'):'—';
   function remaining(status){return contractTiming(status)||(status.key==='active'?'D-'+status.days:'');}
   function contractListLabel(site){
-    if(contractError)return '<span class="sa-table-contract sa-table-empty">조회 불가</span><span class="sa-table-expiry">—</span>';
+    if(contractError)return '<span class="sa-table-contract"><span class="sa-state-badge sa-badge-outline">조회 불가</span></span><span class="sa-table-expiry">—</span>';
     const c=contracts.get(site.id),status=contractStatus(c);
     const label=c&&['monthly','annual','free','trial'].includes(c.contract_type)?contractTypes[c.contract_type]:'미등록';
-    const warning=['expired','renew'].includes(status.key)||status.label==='시작 예정';
-    return '<span class="sa-table-contract"><span>'+esc(label)+'</span>'+(warning?'<small class="sa-contract-'+status.key+'">'+esc(status.label)+'</small>':'')+'</span><span class="sa-table-expiry">'+(c?.ends_on&&c.contract_type!=='unregistered'?'<span>'+esc(dateLabel(c.ends_on))+'</span><small class="sa-contract-'+status.key+'">'+esc(remaining(status))+'</small>':'—')+'</span>';
+    const warning=status.label==='시작 예정';
+    const badge=label==='미등록'?'sa-badge-outline':'sa-badge-neutral';
+    const timing=contractTiming(status);
+    return '<span class="sa-table-contract"><span class="sa-state-badge '+badge+'">'+esc(label)+'</span>'+(warning?'<small class="sa-contract-'+status.key+'">'+esc(status.label)+'</small>':'')+'</span><span class="sa-table-expiry">'+(c?.ends_on&&c.contract_type!=='unregistered'?'<span>'+esc(dateLabel(c.ends_on))+'</span>'+(timing?'<small class="sa-contract-'+status.key+'">'+esc(timing)+'</small>':''):'—')+'</span>';
   }
   function hospitalRow(site,stats){
     const inactive=site.active===false,selected=selectedSiteId===site.id;
     const [label,key]=operationSummary(site,stats);
-    return '<div class="hospital-overview-item '+(inactive?'is-inactive ':'')+(selected?'is-selected':'')+'"><button type="button" class="hospital-overview-row sa-table-row" data-site-summary="'+esc(site.id)+'" aria-expanded="'+selected+'"><span class="hospital-overview-identity"><b>'+esc(site.name||'병원')+'</b></span><span class="sa-table-operation"><span class="sa-operation-label sa-op-'+key+'">'+esc(label)+'</span></span><span class="sa-table-number"><small>TV</small><b>'+stats.total+'</b></span>'+contractListLabel(site)+'<span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span></button>'+(selected?'<div class="superadmin-inline-summary" data-site-id="'+esc(site.id)+'">'+renderSiteSummary(site)+'</div>':'')+'</div>';
+    return '<div class="hospital-overview-item '+(inactive?'is-inactive ':'')+(selected?'is-selected':'')+'"><button type="button" class="hospital-overview-row sa-table-row" data-site-summary="'+esc(site.id)+'" aria-expanded="'+selected+'"><span class="hospital-overview-identity"><b>'+esc(site.name||'병원')+'</b></span><span class="sa-table-operation"><span class="sa-state-badge sa-operation-label sa-op-'+key+'">'+esc(label)+'</span></span><span class="sa-table-number"><small>TV</small><b>'+stats.total+'</b></span>'+contractListLabel(site)+'<span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span></button>'+(selected?'<div class="superadmin-inline-summary" data-site-id="'+esc(site.id)+'">'+renderSiteSummary(site)+'</div>':'')+'</div>';
   }
   const money=n=>n==null?'미등록':Number(n).toLocaleString('ko-KR')+'원';
   function contractOverview(){
@@ -251,8 +254,7 @@
         <section class="sa-global-composition">${tvComposition(activeRows.flatMap(({site})=>siteRooms(site.id)))}</section>
         <div class="sa-business-grid">${contractOverview()}${regionOverview(activeRows)}</div>
         <div class="superadmin-hospital-section">
-          <div class="superadmin-list-head"><h2>병원 현황 <small class="sa-list-count">${searchTerm||regionFilter!==null?filtered.length+" / "+allRows.length:allRows.length}</small></h2><div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명·지역 검색" placeholder="병원명·지역 검색" value="${esc(searchTerm)}"></div></div>
-          ${regionButtons(allRows)}<div class="hospital-overview-list sa-hospital-table"><div class="sa-table-head" aria-hidden="true"><span>병원명</span><span>운영 상태</span><span>TV</span><span>계약</span><span>만료일</span><span></span></div>${filtered.map(({site,stats})=>hospitalRow(site,stats)).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
+          <div class="superadmin-list-head"><h2>병원 현황 <small class="sa-list-count">${searchTerm||regionFilter!==null?filtered.length+" / "+allRows.length:allRows.length}</small></h2></div><div class="sa-list-toolbar">${regionButtons(allRows)}<div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명·지역 검색" placeholder="병원명·지역 검색" value="${esc(searchTerm)}"></div></div><div class="hospital-overview-list sa-hospital-table"><div class="sa-table-head" aria-hidden="true"><span>병원명</span><span>운영 상태</span><span>TV</span><span>계약</span><span>만료일</span><span></span></div>${filtered.map(({site,stats})=>hospitalRow(site,stats)).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
         </div>
       </section>
       <dialog id="contractDialog" class="simple-dialog sa-contract-dialog"></dialog><dialog id="addHospitalDialog" class="simple-dialog"><form method="dialog" class="simple-dialog-card"><div class="simple-dialog-head"><div><span class="eyebrow">NEW HOSPITAL</span><h2>병원 추가</h2></div><button class="text-btn dark" value="cancel">닫기</button></div><label class="field"><span>병원명</span><input id="newHospitalName" maxlength="60" placeholder="예: 강남 본원"></label><label class="field"><span>고유 주소</span><div class="slug-input"><i>/</i><input id="newHospitalSlug" maxlength="32" autocomplete="off" spellcheck="false" placeholder="gangnam"></div></label><label class="field"><span>건물명 (선택)</span><input id="newHospitalBuilding" maxlength="60" placeholder="본원"></label><label class="field"><span>초기 층 수</span><input id="newHospitalFloors" type="number" min="0" max="30" step="1" value="1"><small>1층부터 연속으로 만듭니다. 나중에 변경할 수 있습니다.</small></label><label class="field"><span>병원 관리자 PIN</span><input id="newHospitalPin" type="password" inputmode="numeric" maxlength="6" placeholder="4~6자리"></label><div class="inline top-gap"><button type="button" class="btn primary" id="createHospital">추가</button></div></form></dialog>`;
@@ -262,6 +264,7 @@
     qs('#createHospital')?.addEventListener('click',createHospital);
     qs('#retryVideoCleanup')?.addEventListener('click',retryVideoCleanup);
     qs('#hospitalSearch')?.addEventListener('input',e=>{searchTerm=String(e.target.value||'').trim().toLowerCase();render();requestAnimationFrame(()=>{const el=qs('#hospitalSearch');if(el){el.focus();try{el.setSelectionRange(el.value.length,el.value.length);}catch{}}});});
+    qs('#toggleRegions')?.addEventListener('click',()=>{regionsExpanded=!regionsExpanded;render();qs('#toggleRegions')?.focus();});
     document.querySelectorAll('[data-region-index]').forEach(el=>el.addEventListener('click',()=>{
       const i=Number(el.dataset.regionIndex);
       regionFilter=i===-1?null:regionGroups(allRows)[i]?.key??null;

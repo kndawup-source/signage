@@ -768,3 +768,56 @@ body.superadmin-page .sa-detail-composition {display:grid;gap:12px}
  body.superadmin-page .sa-table-row>.sa-table-expiry {grid-row:3;grid-column:2/4;text-align:right}
  body.superadmin-page .sa-global-composition,body.superadmin-page .sa-region-panel,body.superadmin-page .sa-detail-composition {padding:14px}
 }
+
+/* v16 — bounded regional chart and a single explicit column alignment. */
+body.superadmin-page .sa-region-chart.is-expanded {max-height:240px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:6px}
+body.superadmin-page .sa-region-more {display:block;width:100%;text-align:center;border:0;border-top:1px solid var(--cs-border);background:transparent;margin-top:12px;padding:10px 0 0;color:#526e88;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+body.superadmin-page .sa-region-more:focus-visible {outline:2px solid #526e88;outline-offset:3px}
+body.superadmin-page .sa-region-filters {flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:2px 2px 6px;scrollbar-width:thin}
+body.superadmin-page .sa-region-filter {flex:0 0 auto;white-space:nowrap}
+@media(min-width:901px){
+ body.superadmin-page .superadmin-home .sa-hospital-table>.sa-table-head,
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row {
+  box-sizing:border-box;width:100%;grid-template-columns:minmax(0,1.5fr) minmax(110px,1fr) 76px minmax(95px,.75fr) minmax(110px,.85fr) 20px;
+  gap:20px;padding:14px 20px;align-items:center
+ }
+ body.superadmin-page .superadmin-home .sa-hospital-table>.sa-table-head>span,
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row>span {text-align:left;justify-self:stretch;min-width:0}
+ body.superadmin-page .superadmin-home .sa-hospital-table>.sa-table-head>span:nth-child(3),
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row>.sa-table-number {text-align:center;justify-self:stretch}
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row>.sa-table-contract {justify-items:start;font-weight:500}
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row>.sa-table-expiry {justify-items:start}
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row>.hospital-overview-arrow {justify-self:center}
+}
+
+/* v17 — unified passive labels and dashboard alignment. */
+body.superadmin-page .sa-business-grid {align-items:stretch}
+body.superadmin-page .sa-business-grid>.sa-contract-overview,
+body.superadmin-page .sa-business-grid>.sa-region-panel {box-sizing:border-box;min-width:0;padding:18px 20px}
+body.superadmin-page .sa-state-badge {display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:26px;padding:4px 9px;border:1px solid transparent;border-radius:5px;font-size:12px;line-height:1.35;font-weight:600;white-space:normal;text-align:center}
+body.superadmin-page .sa-badge-neutral,
+body.superadmin-page .sa-op-live,
+body.superadmin-page .sa-op-manual,
+body.superadmin-page .sa-op-neutral {background:#f0f2f4;color:#525f69}
+body.superadmin-page .sa-badge-outline {background:transparent;border-color:var(--cs-border);color:var(--cs-subtle)}
+body.superadmin-page .sa-op-issue {background:#f9edee;color:#a83c42}
+body.superadmin-page .sa-table-contract {justify-items:start}
+body.superadmin-page .sa-list-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;min-width:0}
+body.superadmin-page .sa-list-toolbar .sa-region-filters {flex:1 1 auto;min-width:0;margin:0;padding:2px}
+body.superadmin-page .sa-list-toolbar .superadmin-search {flex:0 1 260px;min-width:160px}
+body.superadmin-page .sa-list-toolbar .superadmin-search input {width:100%;min-height:38px;box-sizing:border-box}
+body.superadmin-page .sa-region-filter {min-height:38px}
+body.superadmin-page .superadmin-head-actions .btn {min-height:38px}
+body.superadmin-page .sa-table-expiry small {color:var(--cs-subtle)}
+body.superadmin-page .superadmin-home {gap:24px}
+@media(min-width:901px){
+ body.superadmin-page .superadmin-home .sa-hospital-table>.sa-table-head>span:nth-child(4),
+ body.superadmin-page .superadmin-home .sa-hospital-table .sa-table-row>.sa-table-contract {text-align:center;justify-items:center}
+}
+@media(max-width:760px){
+ body.superadmin-page .sa-list-toolbar {flex-direction:column;align-items:stretch;gap:8px}
+ body.superadmin-page .sa-list-toolbar .superadmin-search {flex:0 0 auto;min-width:0;width:100%}
+ body.superadmin-page .sa-business-grid>.sa-contract-overview,
+ body.superadmin-page .sa-business-grid>.sa-region-panel {padding:14px}
+ body.superadmin-page .superadmin-home {gap:16px}
+}
