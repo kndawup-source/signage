@@ -908,3 +908,70 @@ body.hospital-page .operating-row {
     min-width:0;min-inline-size:0;padding:0;
   }
 }
+
+/* v22 — explicitly place all four floor-summary cells on small screens.
+   The legacy mobile rule places every small element in column two. */
+@media(max-width:620px) {
+  body.superadmin-page .superadmin-inline-summary .sa-floor {
+    display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;
+    grid-template-rows:auto auto;align-items:center;
+    gap:6px 12px;padding:10px 2px;min-width:0;
+  }
+  body.superadmin-page .superadmin-inline-summary .sa-floor>b {
+    grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere;
+  }
+  body.superadmin-page .superadmin-inline-summary .sa-floor>small {
+    grid-column:2;grid-row:1;white-space:nowrap;text-align:right;
+  }
+  body.superadmin-page .superadmin-inline-summary .sa-floor>span {
+    grid-column:3;grid-row:1;white-space:nowrap;text-align:right;
+    min-width:0;overflow-wrap:normal;word-break:keep-all;
+  }
+  body.superadmin-page .superadmin-inline-summary .sa-floor>.sa-floor-dots {
+    grid-column:1/-1;grid-row:2;min-width:0;flex-wrap:wrap;
+  }
+}
+
+/* v23 — operating hours are a flat settings list, not nested cards. */
+body.hospital-page .operating-list {gap:0;border-top:1px solid var(--cs-border)}
+body.hospital-page .operating-list>.operating-row {
+  max-width:none;background:transparent;border:0;border-bottom:1px solid var(--cs-border);
+  border-radius:0;padding:12px 0;
+  grid-template-columns:34px minmax(64px,.45fr) minmax(0,1fr) 14px minmax(0,1fr);
+}
+body.hospital-page .operating-row>b {font-weight:600;font-size:14px}
+body.hospital-page .operating-row .switch input:checked+i {background:#263d50}
+body.hospital-page .operating-row .switch input:focus-visible+i {outline:2px solid #526e88;outline-offset:3px}
+@media(max-width:620px) {
+  body.hospital-page .operating-list>.operating-row {
+    grid-template-columns:minmax(0,1fr) 12px minmax(0,1fr);
+    grid-template-rows:auto auto;gap:8px 6px;padding:12px 0;
+  }
+  body.hospital-page .operating-row>b {grid-column:1/3;grid-row:1}
+  body.hospital-page .operating-row>.switch {grid-column:3;grid-row:1;justify-self:end}
+  body.hospital-page .operating-row>input[data-op-start] {grid-column:1;grid-row:2}
+  body.hospital-page .operating-row>span {display:block;grid-column:2;grid-row:2}
+  body.hospital-page .operating-row>input[data-op-end] {grid-column:3;grid-row:2}
+}
+@media(max-width:400px) {
+  body.hospital-page .operating-list>.operating-row {grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;gap:8px}
+  body.hospital-page .operating-row>b {grid-column:1}
+  body.hospital-page .operating-row>.switch {grid-column:2}
+  body.hospital-page .operating-row>input[data-op-start] {grid-column:1/-1;grid-row:2}
+  body.hospital-page .operating-row>input[data-op-end] {grid-column:1/-1;grid-row:3}
+  body.hospital-page .operating-row>span {display:none}
+}
+
+/* Super admin: reserve red for action; manual operation is not a warning.
+   The manual diamond and striped segment remain distinguishable from standby. */
+body.superadmin-page {
+  --tv-live:#405a70;--tv-live-ink:#405a70;
+  --tv-standby:#9aa3ad;--tv-unpaired:#b3bcc5;
+  --tv-issue:#a9464f;--tv-issue-ink:#963c45;
+  --tv-manual:#697786;--tv-manual-ink:#536170;
+}
+body.superadmin-page .sa-tv-dot.sa-manual {border-radius:1px;transform:rotate(45deg);background:var(--tv-manual)}
+body.superadmin-page .sa-segment-manual {
+  background:repeating-linear-gradient(135deg,#697786 0px,#697786 4px,#788694 4px,#788694 8px);
+  color:#fff;
+}
