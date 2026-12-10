@@ -9,5 +9,6 @@ module.exports = Object.freeze([
   'v2.36.9-desktop-player-1.2.4.sql',
   'v2.36.9-desktop-player-1.2.7.sql',
   'v2.36.9-audio-control.sql',
-  'v2.36.9-stability-1.2.9.sql'
+  'v2.36.9-stability-1.2.9.sql',
+  'v2.36.9-site-contracts.sql'
 ]);

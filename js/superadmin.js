@@ -25,6 +25,7 @@
   const siteSlug=(s)=>String(s?.code||s?.slug||s?.id||'').trim();
   const sitePath=(s)=>`/hospital.html?site=${encodeURIComponent(siteSlug(s))}`;
   let siteSettingsById=new Map();
+  let contracts=new Map(), contractError=true, contractSaving=false;
   const isManual=(r)=>String(r?.display_control_mode||'remote')==='manual';
   const isRemoteDisplay=(r)=>!isManual(r);
   const healthOf=(r)=>isManual(r)?(r.manual_check_status==='checked'?'manual-ok':'manual-issue'):Signage.roomHealth(r,monitor.serverNow());
@@ -38,20 +39,10 @@
     if(h==='offline')return '연결 안 됨';
     if(st.offline_cache_error)return '캐시 오류';
     if(Number(st.failed_video_count||0)>0)return `재생 실패 ${Number(st.failed_video_count||0)}건`;
-    if(st.error)return String(st.error).slice(0,50);
-    return '';
+    if(st.error)return '재생 오류';
+    return t.label||'상태 확인 필요';
   };
   const roomHasIssue=(r)=>tvStatusOf(r).cat==='issue';
-  function roomDiagnosticSummary(r){
-    const st=r.player_status||{};
-    const pending=Number(st.pending_total||0),done=Number(st.pending_count||0);
-    const failures=(Array.isArray(st.failed_videos)?st.failed_videos:[]).slice(0,5)
-      .map(x=>`${String(x.title||x.id||'영상').slice(0,60)} (${String(x.code||'오류').slice(0,40)})`);
-    const preparing=st.pending_hash&&st.pending_hash!==st.active_hash?
-      `새 목록 준비 ${done}/${pending}`:'새 목록 대기 없음';
-    const upd=playerUpdateState(st);
-    return [preparing,upd?`${upd.label} · ${upd.detail}`:'',st.offline_cache_error||'',...failures].filter(Boolean).join(' · ');
-  }
   const isOnline=(r)=>isRemoteDisplay(r)&&Boolean(r.last_seen_at)&&!isOffline(r);
 
   function loadRisk(onlineRemote){
@@ -63,10 +54,10 @@
   }
   function siteRooms(siteId){return state.rooms.filter(r=>r.site_id===siteId);}
   function siteGroups(siteId){return state.groups.filter(g=>g.site_id===siteId);}
-  async function fetchAllRows(table,columns){
+  async function fetchAllRows(table,columns,orderBy='id'){
     const pageSize=1000,rows=[];
     for(let from=0;;from+=pageSize){
-      const {data,error}=await db.from(table).select(columns).order('id').range(from,from+pageSize-1);
+      const {data,error}=await db.from(table).select(columns).order(orderBy).range(from,from+pageSize-1);
       if(error)throw error;rows.push(...(data||[]));
       if(!data||data.length<pageSize)break;
     }
@@ -98,15 +89,17 @@
   }
 
   async function load(){
-    const [sitesRes,rooms,groups,spaces,liveRes,settingsRes]=await Promise.all([
+    const [sitesRes,rooms,groups,spaces,liveRes,settingsRes,contractRes]=await Promise.all([
       db.from('sites').select('*').order('created_at'),
       fetchAllRows('rooms','id,site_id,group_id,floor_space_id,name,paused,display_control_mode,manual_check_status,last_seen_at,player_status,operating_override,operating_weekday_enabled,operating_weekday_start,operating_weekday_end,operating_saturday_enabled,operating_saturday_start,operating_saturday_end,operating_sunday_enabled,operating_sunday_start,operating_sunday_end'),
       fetchAllRows('signage_groups','id,site_id,name,kind,floor_number,sort_order'),
       fetchAllRows('floor_spaces','id,site_id,group_id'),
       monitor.loadAll().then(data=>({data,error:null}),error=>({data:null,error})),
-      db.from('site_settings').select('site_id,operating_config').then(r=>r,error=>({data:null,error}))
+      db.from('site_settings').select('site_id,operating_config').then(r=>r,error=>({data:null,error})),
+      fetchAllRows('site_contracts','*','site_id').then(data=>({data,error:null}),error=>({data:null,error}))
     ]);
     if(sitesRes.error)throw sitesRes.error;
+    contractError=!!contractRes.error; if(!contractError)contracts=new Map(contractRes.data.map(c=>[c.site_id,c]));
     // 운영시간을 못 읽으면(권한·네트워크) 꺼진 TV를 보수적으로 '확인 필요'로 둔다
     siteSettingsById=new Map((settingsRes?.error?[]:(settingsRes?.data||[])).map(x=>[x.site_id,x.operating_config||{}]));
     const live=new Map((liveRes.data?.rows||[]).map(x=>[x.room_id,x]));
@@ -114,7 +107,7 @@
     state={sites:(sitesRes.data||[]),rooms:mergedRooms,groups,spaces};
     if(selectedSiteId&&!state.sites.some(s=>s.id===selectedSiteId))selectedSiteId=null;
     if(toggling){refreshPending=true;return;}
-    if(!qs('#addHospitalDialog')?.open&&!document.activeElement?.matches('#adminRoot input,#adminRoot textarea,#adminRoot select'))render();
+    if(!qs('#contractDialog')?.open&&!qs('#addHospitalDialog')?.open&&!document.activeElement?.matches('#adminRoot input,#adminRoot textarea,#adminRoot select'))render();
   }
 
   function registrationDate(site){
@@ -139,9 +132,62 @@
     return `<section class="sa-insights" aria-label="병원별 운영 상태"><div class="sa-insight"><h2>병원별 TV 운영 상태</h2><p>각 병원의 등록 TV 전체를 100%로 비교 · 확인 필요 비율 순</p>${legend()}<div class="sa-hospital-bars">${rows.map(({site,stats,counts})=>`<div class="sa-hospital-bar-row"><span>${esc(site.name||'병원')}</span><b>${stats.total}대</b>${statusBar(counts,stats.total)}<small class="sa-bar-detail">${categories.filter(c=>counts[c]>0).map(c=>categoryLabels[c]+' '+counts[c]+'대').join(' · ')}</small></div>`).join('')||'<p class="muted">활성 병원 없음</p>'}</div></div></section>`;
   }
 
+  const contractTypes={unregistered:'미등록',monthly:'월간',annual:'연간',free:'무상',trial:'체험'};
+  const todayKst=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  function contractStatus(c,today=todayKst()){
+    if(!c||c.contract_type==='unregistered'||!c.starts_on||!c.ends_on)return {label:'계약 미등록',key:'neutral'};
+    const days=Math.round((Date.parse(c.ends_on)-Date.parse(today))/86400000);
+    if(days<0)return {label:'계약 만료',key:'expired',days};
+    if(c.starts_on>today)return {label:'시작 예정',key:'neutral',days};
+    if(days<=30)return {label:'갱신 예정',key:'renew',days};
+    return {label:c.contract_type==='trial'?'체험 이용':c.contract_type==='free'?'무상 이용':'계약 중',key:'active',days};
+  }
+  function contractTiming(status){
+    if(status.key==='expired')return '만료 '+Math.abs(status.days)+'일 경과';
+    if(status.key==='renew')return status.days===0?'오늘 만료':'D-'+status.days;
+    return '';
+  }
+  function contractListLabel(site){
+    if(contractError)return '';
+    const c=contracts.get(site.id),status=contractStatus(c);
+    return `<small class="sa-contract-list-label sa-contract-${status.key}">${esc([c?.region,status.label,contractTiming(status)].filter(Boolean).join(' · '))}</small>`;
+  }
+  const money=n=>n==null?'미등록':Number(n).toLocaleString('ko-KR')+'원';
+  function contractOverview(){
+    if(contractError)return '<section class="sa-contract-overview"><h2>계약 현황</h2><p>계약 정보를 불러오지 못했습니다. 계약 관리 SQL 적용 여부 또는 연결 상태를 확인하세요.</p></section>';
+    const rows=state.sites.map(site=>({site,c:contracts.get(site.id)})),today=todayKst();
+    const active=rows.filter(({c})=>c&&['monthly','annual'].includes(c.contract_type)&&c.starts_on<=today&&c.ends_on>=today);
+    const renew=rows.filter(({c})=>contractStatus(c,today).key==='renew'),expired=rows.filter(({c})=>contractStatus(c,today).key==='expired');
+    const missing=active.filter(({c})=>c.monthly_fee==null).length;
+    return `<section class="sa-contract-overview"><h2>계약 현황</h2><div class="sa-contract-metrics"><div><small>유효 유료 계약</small><b>${active.length}곳</b></div><div><small>30일 내 갱신</small><b>${renew.length}곳</b></div><div><small>계약 만료</small><b>${expired.length}곳</b></div><div><small>월 약정 이용료 합계</small><b>${money(active.reduce((n,{c})=>n+(c.monthly_fee||0),0))}</b>${missing?`<small>이용료 미등록 ${missing}곳 제외</small>`:''}</div></div><p>계약 정보는 실제 수납 내역이나 송출 권한과 별개입니다.</p>${renew.length||expired.length?`<div class="sa-contract-renewals">${[...expired,...renew].sort((a,b)=>a.c.ends_on.localeCompare(b.c.ends_on)).map(({site,c})=>`<div><b>${esc(site.name)}</b><span>${esc(contractStatus(c,today).label)} · ${esc(c.ends_on)} · ${esc(contractTiming(contractStatus(c,today)))}</span></div>`).join('')}</div>`:''}</section>`;
+  }
+  function contractSection(site){
+    if(contractError)return '';
+    const c=contracts.get(site.id),status=contractStatus(c);
+    return `<section class="sa-contract-detail"><div class="sa-contract-heading"><h3>계약 및 고객 정보</h3><button type="button" class="btn small" data-edit-contract="${esc(site.id)}">${c?'정보 수정':'정보 등록'}</button></div><div class="sa-contract-grid"><div><small>계약 상태</small><b class="sa-contract-${status.key}">${status.label}${contractTiming(status)?' · '+contractTiming(status):''}</b></div><div><small>계약 기간</small><b>${c?.starts_on&&c?.ends_on?esc(c.starts_on+' ~ '+c.ends_on):'미등록'}</b></div><div><small>계약 유형</small><b>${contractTypes[c?.contract_type]||'미등록'}</b></div><div><small>월 이용료</small><b>${money(c?.monthly_fee)}</b></div><div><small>계약 TV / 등록 TV</small><b>${c?.contracted_tvs??'—'} / ${siteRooms(site.id).length}대</b></div><div><small>지역 및 주소</small><b>${esc([c?.region,c?.address].filter(Boolean).join(' · ')||'미등록')}</b></div><div><small>담당자</small><b>${esc([c?.contact_name,c?.contact_phone].filter(Boolean).join(' · ')||'미등록')}</b></div><div><small>메모</small><b>${esc(c?.memo||'—')}</b></div></div></section>`;
+  }
+  function openContract(siteId){
+    const site=state.sites.find(s=>s.id===siteId); if(!site||contractError)return;
+    const c=contracts.get(siteId)||{},d=qs('#contractDialog');
+    const field=(key,label,type='text',attr='')=>`<label class="field"><span>${label}</span><input name="${key}" type="${type}" value="${esc(c[key]??'')}" ${attr}></label>`;
+    d.innerHTML=`<form class="simple-dialog-card"><div class="simple-dialog-head"><div><h2>계약 및 고객 정보</h2><p>${esc(site.name)}</p></div><button type="button" class="text-btn" data-contract-close>닫기</button></div><label class="field"><span>계약 유형</span><select name="contract_type">${Object.entries(contractTypes).map(([key,label])=>`<option value="${key}" ${(c.contract_type||'unregistered')===key?'selected':''}>${label}</option>`).join('')}</select></label><div class="sa-contract-form-grid">${field('starts_on','계약 시작일','date')}${field('ends_on','계약 만료일','date')}${field('monthly_fee','월 이용료 (원)','number','min="0" max="2000000000" step="1"')}${field('contracted_tvs','계약 TV 수','number','min="0" max="100000" step="1"')}${field('region','지역','text','maxlength="100"')}${field('address','주소','text','maxlength="300"')}${field('contact_name','담당자','text','maxlength="100"')}${field('contact_phone','연락처','tel','maxlength="100"')}</div><label class="field"><span>메모</span><textarea name="memo" maxlength="2000">${esc(c.memo||'')}</textarea></label><div class="inline"><button type="button" class="btn" data-contract-close>취소</button><button class="btn primary" type="submit">저장</button></div><p class="sa-contract-error" role="alert"></p></form>`;
+    d.querySelectorAll('[data-contract-close]').forEach(b=>b.onclick=()=>{if(!contractSaving)d.close();});
+    d.oncancel=e=>{if(contractSaving)e.preventDefault();};
+    d.querySelector('form').onsubmit=async e=>{
+      e.preventDefault();if(contractSaving)return;
+      const data=Object.fromEntries(new FormData(e.currentTarget)),errorEl=d.querySelector('.sa-contract-error');
+      if((data.contract_type!=='unregistered'&&(!data.starts_on||!data.ends_on))||(data.starts_on&&data.ends_on&&data.starts_on>data.ends_on)){errorEl.textContent='계약 시작일과 만료일을 확인하세요.';return;}
+      contractSaving=true;const submit=d.querySelector('[type=submit]');submit.disabled=true;errorEl.textContent='';
+      try{const {data:saved,error}=await db.rpc('admin_save_site_contract',{p_site:siteId,p_revision:c.revision||0,p_data:data});if(error)throw error;if(saved?.site_id)contracts.set(siteId,saved);d.close();render();toast('계약 정보를 저장했습니다.');load().catch(console.error);}
+      catch(err){errorEl.textContent=String(err.message).includes('CONTRACT_CONFLICT')?'다른 곳에서 수정되었습니다. 닫고 새로고침 후 다시 열어주세요.':'저장하지 못했습니다. 입력값과 연결 상태를 확인하세요.';}
+      finally{contractSaving=false;submit.disabled=false;}
+    };
+    d.showModal();
+  }
+
   function render(){
     const allRows=state.sites.map(site=>({site,stats:siteStats(site)})).sort((a,b)=>Number(a.site.active===false)-Number(b.site.active===false)||b.stats.issues-a.stats.issues||String(a.site.name||'').localeCompare(String(b.site.name||''),'ko'));
-    const filtered=allRows.filter(({site})=>!searchTerm||`${site.name||''} ${siteSlug(site)}`.toLowerCase().includes(searchTerm));
+    const filtered=allRows.filter(({site})=>!searchTerm||`${site.name||''} ${siteSlug(site)} ${contracts.get(site.id)?.region||''} ${contracts.get(site.id)?.address||''}`.toLowerCase().includes(searchTerm));
     const activeRows=allRows.filter(x=>x.site.active!==false),totalDisplays=activeRows.reduce((n,x)=>n+x.stats.total,0),issues=activeRows.reduce((n,x)=>n+x.stats.issues,0),online=activeRows.reduce((n,x)=>n+x.stats.online,0);
     const overallRisk=loadRisk(online);
 
@@ -150,15 +196,16 @@
     const openDetails=sameSelection?[...previous.querySelectorAll('details')].map(d=>d.open):[];
     qs('#adminRoot').innerHTML=`
       <section class="superadmin-home">
-        <div class="hospital-overview-head"><div><span class="eyebrow">SUPER ADMIN</span><h1>전체 현황</h1><p>병원별 TV 상태와 송출 규모를 확인합니다.</p></div><div class="superadmin-head-actions"><button type="button" class="btn quiet" id="retryVideoCleanup">영상 파일 정리</button><button type="button" class="btn quiet" id="changeAdminPin">PIN 변경</button><button type="button" class="btn primary" id="openAddHospital">병원 추가</button></div></div>
+        <div class="hospital-overview-head"><div><span class="eyebrow">SUPER ADMIN</span><h1>전체 현황</h1><p>병원별 운영 상태와 계약 현황을 확인합니다.</p></div><div class="superadmin-head-actions"><button type="button" class="btn quiet" id="retryVideoCleanup">영상 파일 정리</button><button type="button" class="btn quiet" id="changeAdminPin">PIN 변경</button><button type="button" class="btn primary" id="openAddHospital">병원 추가</button></div></div>
         <div class="hospital-overview-summary superadmin-summary"><span><b>${activeRows.length}<em>곳</em></b><small>활성 병원</small></span><span><b>${totalDisplays}<em>대</em></b><small>등록 TV</small></span><span class="${issues?'has-issue':''}"><b>${issues}<em>대</em></b><small>확인 필요</small></span><span class="${overallRisk.cls}" title="연결 TV 수에 따른 상대적 부하 · 실제 과금액 아님"><b>${overallRisk.label}</b><small>송출 부하 · 연결 ${online}대 기준</small></span></div>
+        ${contractOverview()}
         ${overviewCharts(activeRows)}
         <div class="superadmin-hospital-section">
-          <div class="superadmin-list-head"><h2>병원 현황</h2><div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명 검색" placeholder="병원명 검색" value="${esc(searchTerm)}"></div></div>
-          <div class="hospital-overview-list">${filtered.map(({site,stats})=>`<div class="hospital-overview-item ${site.active===false?'is-inactive':stats.issues?'has-issue':''} ${selectedSiteId===site.id?'is-selected':''}"><button type="button" class="hospital-overview-row" data-site-summary="${site.id}" aria-expanded="${selectedSiteId===site.id?'true':'false'}"><span class="hospital-overview-identity"><b>${esc(site.name||'병원')}</b><small>${site.active===false?'비활성':!stats.total?'등록된 TV 없음':stats.issues?'점검 대상 있음':'확인 필요 없음'}</small></span><span class="hospital-overview-stat"><b>${stats.total}</b><small>TV</small></span><span class="hospital-overview-stat ${stats.issues?'has-issue':''}"><b>${site.active===false?'—':stats.issues}</b><small>확인 필요</small></span><span title="최근 연결 TV ${stats.online}대 기준 · 실제 과금 아님" class="hospital-overview-risk ${site.active===false?'risk-inactive':stats.risk.cls}">${site.active===false?'중지':!stats.total?'—':stats.risk.label}</span><span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span></button>${selectedSiteId===site.id?`<div class="superadmin-inline-summary" data-site-id="${esc(site.id)}">${renderSiteSummary(site)}</div>`:''}</div>`).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
+          <div class="superadmin-list-head"><h2>병원 현황</h2><div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명·지역 검색" placeholder="병원명·지역 검색" value="${esc(searchTerm)}"></div></div>
+          <div class="hospital-overview-list">${filtered.map(({site,stats})=>`<div class="hospital-overview-item ${site.active===false?'is-inactive':stats.issues?'has-issue':''} ${selectedSiteId===site.id?'is-selected':''}"><button type="button" class="hospital-overview-row" data-site-summary="${site.id}" aria-expanded="${selectedSiteId===site.id?'true':'false'}"><span class="hospital-overview-identity"><b>${esc(site.name||'병원')}</b><small>${site.active===false?'비활성':!stats.total?'등록된 TV 없음':stats.issues?'점검 대상 있음':'확인 필요 없음'}</small>${contractListLabel(site)}</span><span class="hospital-overview-stat"><b>${stats.total}</b><small>TV</small></span><span class="hospital-overview-stat ${stats.issues?'has-issue':''}"><b>${site.active===false?'—':stats.issues}</b><small>확인 필요</small></span><span title="최근 연결 TV ${stats.online}대 기준 · 실제 과금 아님" class="hospital-overview-risk ${site.active===false?'risk-inactive':stats.risk.cls}">${site.active===false?'중지':!stats.total?'—':stats.risk.label}</span><span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span></button>${selectedSiteId===site.id?`<div class="superadmin-inline-summary" data-site-id="${esc(site.id)}">${renderSiteSummary(site)}</div>`:''}</div>`).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
         </div>
       </section>
-      <dialog id="addHospitalDialog" class="simple-dialog"><form method="dialog" class="simple-dialog-card"><div class="simple-dialog-head"><div><span class="eyebrow">NEW HOSPITAL</span><h2>병원 추가</h2></div><button class="text-btn dark" value="cancel">닫기</button></div><label class="field"><span>병원명</span><input id="newHospitalName" maxlength="60" placeholder="예: 강남 본원"></label><label class="field"><span>고유 주소</span><div class="slug-input"><i>/</i><input id="newHospitalSlug" maxlength="32" autocomplete="off" spellcheck="false" placeholder="gangnam"></div></label><label class="field"><span>건물명 (선택)</span><input id="newHospitalBuilding" maxlength="60" placeholder="본원"></label><label class="field"><span>초기 층 수</span><input id="newHospitalFloors" type="number" min="0" max="30" step="1" value="1"><small>1층부터 연속으로 만듭니다. 나중에 변경할 수 있습니다.</small></label><label class="field"><span>병원 관리자 PIN</span><input id="newHospitalPin" type="password" inputmode="numeric" maxlength="6" placeholder="4~6자리"></label><div class="inline top-gap"><button type="button" class="btn primary" id="createHospital">추가</button></div></form></dialog>`;
+      <dialog id="contractDialog" class="simple-dialog sa-contract-dialog"></dialog><dialog id="addHospitalDialog" class="simple-dialog"><form method="dialog" class="simple-dialog-card"><div class="simple-dialog-head"><div><span class="eyebrow">NEW HOSPITAL</span><h2>병원 추가</h2></div><button class="text-btn dark" value="cancel">닫기</button></div><label class="field"><span>병원명</span><input id="newHospitalName" maxlength="60" placeholder="예: 강남 본원"></label><label class="field"><span>고유 주소</span><div class="slug-input"><i>/</i><input id="newHospitalSlug" maxlength="32" autocomplete="off" spellcheck="false" placeholder="gangnam"></div></label><label class="field"><span>건물명 (선택)</span><input id="newHospitalBuilding" maxlength="60" placeholder="본원"></label><label class="field"><span>초기 층 수</span><input id="newHospitalFloors" type="number" min="0" max="30" step="1" value="1"><small>1층부터 연속으로 만듭니다. 나중에 변경할 수 있습니다.</small></label><label class="field"><span>병원 관리자 PIN</span><input id="newHospitalPin" type="password" inputmode="numeric" maxlength="6" placeholder="4~6자리"></label><div class="inline top-gap"><button type="button" class="btn primary" id="createHospital">추가</button></div></form></dialog>`;
 
     if(sameSelection)qs('.superadmin-inline-summary')?.querySelectorAll('details').forEach((d,i)=>{d.open=Boolean(openDetails[i]);});
     qs('#openAddHospital')?.addEventListener('click',()=>qs('#addHospitalDialog')?.showModal());qs('#changeAdminPin')?.addEventListener('click',changeAdminPin);
@@ -169,6 +216,7 @@
     bindSummaryActions();
   }
   function bindSummaryActions(){
+    qs('[data-edit-contract]')?.addEventListener('click',e=>openContract(e.currentTarget.dataset.editContract));
     qs('[data-save-site-pin]')?.addEventListener('click',saveSelectedSitePin);
     qs('[data-export-site]')?.addEventListener('click',exportSelectedSite);
     qs('[data-import-site]')?.addEventListener('change',importSelectedSite);
@@ -209,10 +257,11 @@
     const stats=siteStats(site),isActive=site.active!==false,floors=floorRows(site);
     const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.slice(0,30).map(r=>esc(r.name||'TV')).join(' · ')}${f.rooms.length>30?' · 외 '+(f.rooms.length-30)+'대':''}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
     return `<aside class="superadmin-site-summary">
+      ${contractSection(site)}
       <div class="sa-detail-status"><span>등록일 <b>${esc(registrationDate(site))}</b></span><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span>${isActive&&stats.updates?`<span class="sa-update-count">업데이트 확인 <b>${stats.updates}대</b></span>`:''}</div>
       ${stats.issues&&isActive?`<div class="superadmin-attention has-issue"><b>${esc(issueHeadline(stats))}</b></div>`:''}
       <div class="superadmin-floor-summary"><div class="superadmin-subhead"><b>층별 TV 현황</b><small>전체 등록 층</small></div>${legend()}${floorHtml||'<p class="muted">등록된 층 또는 TV가 없습니다.</p>'}</div>
-      <details class="superadmin-maintenance sa-diagnostics"><summary><b>TV 진단 상세</b></summary><div class="superadmin-maintenance-body"><div class="sa-diagnostic-table"><div class="sa-diagnostic-head"><span>TV 이름</span><span>진단 상태</span></div>${siteRooms(site.id).map(r=>`<div class="sa-diagnostic-row"><b>${esc(r.name||'TV')}</b><span>${esc(roomDiagnosticSummary(r))}</span></div>`).join('')||'<p class="muted">TV 없음</p>'}</div></div></details>
+      <details class="superadmin-maintenance sa-diagnostics"><summary><b>점검 필요 TV · ${stats.issues}대</b></summary><div class="superadmin-maintenance-body"><div class="sa-diagnostic-table"><div class="sa-diagnostic-head"><span>TV 이름</span><span>확인 사유</span></div>${stats.issueRooms.map(r=>`<div class="sa-diagnostic-row"><b>${esc(r.name||'TV')}</b><span>${esc(roomIssueReason(r)||'병원 관리자에서 확인')}</span></div>`).join('')||'<p class="muted">점검 필요 TV 없음</p>'}</div></div></details>
       <div class="superadmin-site-actions">${isActive?`<a class="btn primary superadmin-open-hospital" href="${esc(sitePath(site))}">병원 관리자 페이지 열기</a>`:''}<button type="button" class="btn quiet" data-toggle-site="${site.id}" data-next-active="${isActive?'false':'true'}">${isActive?'병원 비활성화':'병원 활성화'}</button></div>
       <details class="superadmin-maintenance"><summary><span><b>관리 도구</b><small>PIN, 백업, 삭제</small></span></summary><div class="superadmin-maintenance-body"><label class="field"><span>병원 관리자 PIN</span><div class="inline"><input id="selectedHospitalPin" type="password" inputmode="numeric" maxlength="6" placeholder="4~6자리" ${isActive?'':'disabled'}><button type="button" class="btn" data-save-site-pin="${site.id}" ${isActive?'':'disabled'}>PIN 변경</button></div></label><div class="inline"><button type="button" class="btn" data-export-site="${site.id}">설정 백업</button><label class="btn"><input type="file" accept="application/json" data-import-site="${site.id}" hidden>설정 복원</label><button type="button" class="btn" data-prune-logs>오래된 로그 정리</button></div>${!isActive?`<div class="danger-zone"><div><b>병원 삭제</b><small>비활성 병원만 삭제할 수 있습니다. 병원 소속 층·디스플레이·플레이리스트·환자 세션이 함께 삭제됩니다.</small></div><button type="button" class="btn danger" data-delete-site="${site.id}">병원 삭제</button></div>`:''}</div></details>
     </aside>`;

@@ -593,3 +593,38 @@ body.superadmin-page .sa-bar-detail {grid-column:1/-1;color:var(--cs-subtle);fon
 body.superadmin-page .sa-bar-detail:empty {display:none}
 body.superadmin-page .sa-no-tv {grid-column:1/-1;font-size:12px;color:var(--cs-subtle);padding:4px 0}
 @media(max-width:760px){body.superadmin-page .superadmin-summary>span {padding:12px 14px;min-height:72px;border:0}body.superadmin-page .superadmin-summary>span b {font-size:26px}body.superadmin-page .sa-insight {padding:14px}}
+
+/* v12 — commercial metadata, isolated to the super administrator. */
+body.superadmin-page .sa-contract-overview,
+body.superadmin-page .sa-contract-detail {background:#fff;border:1px solid var(--cs-border);border-radius:10px;padding:18px 20px;min-width:0}
+body.superadmin-page .sa-contract-overview h2,
+body.superadmin-page .sa-contract-heading h3 {font-size:16px;font-weight:650;margin:0}
+body.superadmin-page .sa-contract-overview p {font-size:12px;color:var(--cs-subtle);margin:12px 0 0}
+body.superadmin-page .sa-contract-metrics {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:16px}
+body.superadmin-page :is(.sa-contract-metrics,.sa-contract-grid)>div {display:grid;align-content:start;gap:5px;min-width:0}
+body.superadmin-page :is(.sa-contract-metrics,.sa-contract-grid) small {color:var(--cs-subtle);font-size:12px}
+body.superadmin-page .sa-contract-metrics b {font-size:23px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body.superadmin-page .sa-contract-metrics>div:not(:first-child) {border-inline-start:1px solid var(--cs-border);padding-inline-start:16px}
+body.superadmin-page .sa-contract-renewals {display:grid;gap:0;margin-top:14px}
+body.superadmin-page .sa-contract-renewals>div {display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px 16px;padding:10px 0;border-top:1px solid var(--cs-border);font-size:13px}
+body.superadmin-page .sa-contract-renewals span {color:var(--cs-subtle)}
+body.superadmin-page .sa-contract-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+body.superadmin-page .sa-contract-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body.superadmin-page .sa-contract-grid b {font-size:14px;font-weight:550;overflow-wrap:anywhere;white-space:pre-wrap}
+body.superadmin-page .sa-contract-list-label {display:block;overflow-wrap:anywhere}
+body.superadmin-page .sa-contract-active {color:#33654f!important}
+body.superadmin-page .sa-contract-renew {color:#936319!important}
+body.superadmin-page .sa-contract-expired {color:#a83c42!important}
+body.superadmin-page .sa-contract-neutral {color:var(--cs-subtle)!important}
+body.superadmin-page .sa-contract-dialog {width:min(620px,calc(100% - 24px));max-height:90dvh;overflow:auto}
+body.superadmin-page .sa-contract-form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+body.superadmin-page .sa-contract-form-grid .field {min-width:0;margin:0}
+body.superadmin-page .sa-contract-form-grid input {min-width:0;width:100%}
+body.superadmin-page .sa-contract-error {color:#a83c42;font-size:13px;margin:0}
+body.superadmin-page .sa-contract-error:empty {display:none}
+@media(max-width:760px){
+ body.superadmin-page :is(.sa-contract-overview,.sa-contract-detail){padding:14px}
+ body.superadmin-page .sa-contract-metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ body.superadmin-page .sa-contract-metrics>div:nth-child(3){border-inline-start:0;padding-inline-start:0}
+}
+@media(max-width:480px){body.superadmin-page .sa-contract-form-grid{grid-template-columns:minmax(0,1fr)}body.superadmin-page .sa-contract-grid{gap:12px}body.superadmin-page .sa-contract-metrics b{font-size:20px}}
