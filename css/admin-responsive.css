@@ -332,3 +332,79 @@ body.hospital-page .floor-tv-command-row {gap:8px}
   body.hospital-page .space-simple-inspector .space-simple-more summary::after {inset-inline-end:16px}
   body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary {padding-inline-end:12px}
 }
+
+/* v5 — one trailing-icon and control system across administrative screens.
+   Native select remains keyboard/touch accessible; only its arrow is painted. */
+body:is(.hospital-page,.superadmin-page) {
+  --ui-icon-inset:16px;
+  --ui-icon-size:16px;
+  --ui-chevron:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6' fill='none' stroke='%2365717e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body:is(.hospital-page,.superadmin-page) select:not([multiple]):is(:not([size]),[size="1"],[size="0"]) {
+  appearance:none;
+  -webkit-appearance:none;
+  background-image:var(--ui-chevron);
+  background-repeat:no-repeat;
+  background-size:var(--ui-icon-size) var(--ui-icon-size);
+  background-position:right var(--ui-icon-inset) center;
+  padding-inline:12px calc(var(--ui-icon-inset) + var(--ui-icon-size) + 8px);
+  min-height:var(--ui-control);
+  height:auto;
+  box-sizing:border-box;
+  border-radius:6px;
+}
+body:is(.hospital-page,.superadmin-page) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=hidden]),select,.btn,.btn.small) {
+  min-height:var(--ui-control);
+  line-height:1.4;
+}
+body:is(.hospital-page,.superadmin-page) details:is(.unified-secondary-panel,.media-upload-collapse,.media-bulk-playlists,.media-bulk-apply,.media-bulk-global,.quick-detail,.tv-diagnostics-more,.site-catalog-section,.staff-output-details,.space-simple-more,.map-tv-extra,.hospital-layout-add-tools,.superadmin-maintenance,#mediaWorkManageDetails)>summary {
+  position:relative;
+  padding-inline-end:calc(var(--ui-icon-inset) + var(--ui-icon-size) + 12px);
+  list-style:none;
+  min-width:0;
+}
+body:is(.hospital-page,.superadmin-page) details:is(.unified-secondary-panel,.media-upload-collapse,.media-bulk-playlists,.media-bulk-apply,.media-bulk-global,.quick-detail,.tv-diagnostics-more,.site-catalog-section,.staff-output-details,.space-simple-more,.map-tv-extra,.hospital-layout-add-tools,.superadmin-maintenance,#mediaWorkManageDetails)>summary::after {
+  content:"";
+  position:absolute;
+  top:50%;
+  inset-inline-end:var(--ui-icon-inset);
+  width:var(--ui-icon-size);
+  height:var(--ui-icon-size);
+  margin:0;
+  background:var(--ui-chevron) center/contain no-repeat;
+  mask:none;
+  opacity:1;
+  transform:translateY(-50%);
+  pointer-events:none;
+}
+body:is(.hospital-page,.superadmin-page) details[open]:is(.unified-secondary-panel,.media-upload-collapse,.media-bulk-playlists,.media-bulk-apply,.media-bulk-global,.quick-detail,.tv-diagnostics-more,.site-catalog-section,.staff-output-details,.space-simple-more,.map-tv-extra,.hospital-layout-add-tools,.superadmin-maintenance,#mediaWorkManageDetails)>summary::after {
+  content:"";
+  transform:translateY(-50%) rotate(180deg);
+}
+body.hospital-page .unified-panel-chevron {display:none}
+body.hospital-page .floor-ops-tv-expanded .quick-detail>summary::before {content:none}
+body.hospital-page .signage-playlist-management .media-work-controls {gap:var(--ui-gap);align-items:center;min-width:0}
+body.hospital-page .signage-playlist-management .media-work-controls .media-playlist-select-label {min-width:0;margin:0}
+body.hospital-page .signage-playlist-management .media-work-controls>.btn {margin:0;min-height:var(--ui-control)}
+body.hospital-page .signage-playlist-management .media-work-controls select {font-weight:550}
+body.hospital-page :is(.map-existing-link,.map-tv-manage-picker,.floor-tv-filter-row,.floor-tv-selection-row) {gap:var(--ui-gap)}
+body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary {padding-inline-end:var(--ui-icon-inset)}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-expand {justify-self:center}
+body.hospital-page .space-simple-inspector .map-tv-toggle {gap:8px}
+@media(max-width:760px) {
+  body:is(.hospital-page,.superadmin-page) :is(select,input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=hidden]),textarea) {font-size:16px}
+  body.hospital-page .signage-playlist-management .media-work-controls {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+  body.hospital-page .signage-playlist-management .media-work-controls .media-playlist-select-label {grid-column:1/-1;width:100%;max-width:none}
+  body.hospital-page .signage-playlist-management .media-work-controls>.btn {width:100%;white-space:normal}
+}
+@media(forced-colors:active) {
+  body:is(.hospital-page,.superadmin-page) select:not([multiple]):is(:not([size]),[size="1"],[size="0"]) {appearance:auto;-webkit-appearance:auto;background-image:none}
+  body:is(.hospital-page,.superadmin-page) details>summary::after {forced-color-adjust:none}
+}
+/* Match the more specific place-inspector rules from earlier revisions. */
+body.hospital-page .space-simple-inspector .space-simple-more summary {
+  padding-inline-end:calc(var(--ui-icon-inset) + var(--ui-icon-size) + 12px);
+}
+body.hospital-page .space-simple-inspector .space-simple-more summary::after {
+  inset-inline-end:var(--ui-icon-inset);
+}
