@@ -1202,3 +1202,33 @@ body.superadmin-page .sa-region-panel .sa-region-disclosure[open]>.sa-region-row
 @media(hover:hover) {
   body.superadmin-page .sa-region-panel .sa-region-disclosure:not([open])>.sa-region-row:hover {background:#f4f7fa}
 }
+
+/* v34 — consistent inset for the region table and its selected rows. */
+body.superadmin-page .sa-region-panel {
+  --sa-region-inset: 10px;
+}
+body.superadmin-page .sa-region-panel .sa-region-table-head,
+body.superadmin-page .sa-region-panel .sa-region-disclosure>.sa-region-row {
+  box-sizing:border-box;
+  grid-template-columns:minmax(0,1.2fr) 36px 36px minmax(0,1fr);
+  padding-inline:var(--sa-region-inset);
+}
+body.superadmin-page .sa-region-panel .sa-region-ratio {
+  grid-template-columns:minmax(0,1fr) max-content;
+  min-width:0;
+  gap:6px;
+}
+body.superadmin-page .sa-region-panel .sa-region-ratio small {white-space:nowrap}
+body.superadmin-page .sa-region-panel .sa-region-districts {
+  padding-inline:var(--sa-region-inset);
+  margin-bottom:0;
+  border-radius:0 0 5px 5px;
+}
+@media(max-width:380px) {
+  body.superadmin-page .sa-region-panel {--sa-region-inset:8px}
+  body.superadmin-page .sa-region-panel .sa-region-table-head,
+  body.superadmin-page .sa-region-panel .sa-region-disclosure>.sa-region-row {
+    grid-template-columns:minmax(0,1fr) 30px 30px minmax(54px,1fr);
+    column-gap:6px;
+  }
+}
