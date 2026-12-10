@@ -271,3 +271,64 @@ body.superadmin-page .superadmin-summary>span b {font-size:26px;line-height:1.2}
 @media(max-width:380px) {
   body.hospital-page .hospital-ops-summary.hospital-ops-summary-5 {grid-template-columns:minmax(0,1fr)}
 }
+
+/* v4 — quiet, neutral surfaces with restrained semantic color. */
+body:is(.hospital-page,.superadmin-page) {
+  --cs-accent:#263b50;
+  --cs-accent-hover:#1c3043;
+  --cs-soft-accent:#eff3f7;
+  --cs-text:#202a35;
+  --cs-subtle:#616d79;
+  --cs-border:#dce2e8;
+  --tv-live:#4776a5;
+  --tv-live-bg:#edf3f9;
+  --tv-live-ink:#315b85;
+  --tv-standby:#87919c;
+  --tv-standby-bg:#f1f3f5;
+  --tv-standby-ink:#505e6c;
+  --tv-unpaired:#798591;
+  --tv-unpaired-bg:#f7f8fa;
+  --tv-unpaired-ink:#53606c;
+  --tv-issue:#b74b50;
+  --tv-issue-bg:#fcf0f0;
+  --tv-issue-ink:#9c343c;
+  --tv-manual:#a47b42;
+  --tv-manual-bg:#f8f3e9;
+  --tv-manual-ink:#795722;
+  background:#f5f6f8;
+  color:var(--cs-text);
+}
+body:is(.hospital-page,.superadmin-page) :is(.btn,.btn.small) {font-weight:550;border-radius:6px}
+body:is(.hospital-page,.superadmin-page) .btn:not(.primary,.danger,.danger-outline) {background:#fff;border-color:#d8dfe6;color:#344352}
+body:is(.hospital-page,.superadmin-page) .btn:not(.primary,.danger,.danger-outline):hover:not(:disabled) {background:#f4f6f8;border-color:#aebbc8}
+body:is(.hospital-page,.superadmin-page) :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=hidden]),select,textarea) {background-color:#fff;border-color:#d8dfe6;border-radius:6px}
+body:is(.hospital-page,.superadmin-page) select {padding-inline-end:32px}
+body.hospital-page .unified-secondary-panel>summary {padding-inline-end:52px}
+body.hospital-page .unified-secondary-panel>summary::after {inset-inline-end:24px;color:#65717e}
+body.hospital-page .space-simple-inspector .space-simple-more summary {padding-inline-end:48px}
+body.hospital-page .space-simple-inspector .space-simple-more summary::after {inset-inline-end:24px}
+body.hospital-page .hospital-ops-summary.hospital-ops-summary-5>.ops-issue.has-count {background:#fcf5f5;border-color:#e7d0d1}
+body.hospital-page .hospital-ops-summary.hospital-ops-summary-5 .ops-issue.has-count strong,
+body.hospital-page .hospital-unified-ops .hospital-floor-detail-stats .tv-chip-issue b {color:var(--tv-issue-ink)}
+body.hospital-page .hospital-ops-summary.hospital-ops-summary-5>.ops-status-card.is-active {outline:1px solid #91a8bd;outline-offset:-1px}
+body.hospital-page .hospital-ops-summary.hospital-ops-summary-5>.ops-issue.has-count.is-active {outline-color:var(--tv-issue)}
+body.hospital-page .hospital-unified-ops .hospital-floor-list {background:#f7f8fa}
+body.hospital-page .hospital-unified-ops .hospital-floor-list>.hospital-floor-row:hover {background:#eff2f5}
+body.hospital-page .hospital-unified-ops .hospital-floor-list>.hospital-floor-row.is-selected {background:#eaf0f5;border-color:#d3dfe9;box-shadow:inset 2px 0 0 #526e88;color:#263b50}
+body.hospital-page .hospital-unified-ops .hospital-floor-chevron {color:#76828e}
+body.hospital-page .hospital-unified-ops .floor-dot {width:8px;height:8px;flex-basis:8px}
+body.hospital-page .hospital-unified-ops .floor-ops-tv[data-map-linked] {outline:1px solid #809ab2;outline-offset:-1px}
+body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary {padding-inline-end:20px}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-tv-drag-handle {border-color:#e1e6eb;background:#f7f8fa;border-radius:6px}
+body.hospital-page .hospital-unified-ops .floor-ops-tv-summary>.floor-ops-state {font-weight:550;border-radius:6px;padding:5px 8px}
+body.hospital-page .place-tv-state.state-live {color:var(--tv-live-ink)}
+body.hospital-page .place-tv-state.state-issue {color:var(--tv-issue-ink)}
+body.hospital-page .place-tv-state.state-manual {color:var(--tv-manual-ink)}
+body.hospital-page .floor-tv-tools {gap:12px}
+body.hospital-page .floor-tv-command-row {gap:8px}
+@media(max-width:760px) {
+  body.hospital-page .unified-secondary-panel>summary {padding-inline-end:44px}
+  body.hospital-page .unified-secondary-panel>summary::after,
+  body.hospital-page .space-simple-inspector .space-simple-more summary::after {inset-inline-end:16px}
+  body.hospital-page .hospital-unified-ops .floor-ops-tv>summary.floor-ops-tv-summary {padding-inline-end:12px}
+}
