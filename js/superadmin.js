@@ -17,7 +17,7 @@
   const monitor=Signage.createLiveMonitor({onUpdate:()=>load().catch(()=>{})});
   let state={sites:[],rooms:[],groups:[],spaces:[]};
   let selectedSiteId=null;
-  let searchTerm='';
+  let searchTerm='',regionFilter=null;
   let toggling=false, refreshPending=false;
   const categories=['live','standby','unpaired','issue','manual'];
   const categoryLabels={live:'정상 송출',standby:'대기 중',unpaired:'미연결',issue:'확인 필요',manual:'직접 관리'};
@@ -127,9 +127,40 @@
       return `<span class="sa-segment sa-segment-${c}" style="flex:${counts[c]} 0 0%" title="${esc(categoryLabels[c]+' '+counts[c]+'대 · '+percent.toFixed(1)+'%')}">${percent>=12?Math.round(percent)+'%':''}</span>`;
     }).join('')}</span>`;
   }
-  function listBar(site,stats){
+  function operationSummary(site,stats){
+    if(site.active===false)return ['비활성','neutral'];
+    if(!stats.total)return ['미설치','neutral'];
     const counts=statusBreakdown(siteRooms(site.id));
-    return '<span class="sa-list-bar">'+statusBar(counts,stats.total)+'<small>'+categories.filter(c=>counts[c]>0).map(c=>categoryLabels[c]+' '+counts[c]).join(' · ')+'</small></span>';
+    if(counts.issue)return ['확인 필요 '+counts.issue,'issue'];
+    if(counts.unpaired)return ['미연결 '+counts.unpaired,'neutral'];
+    if(counts.live)return ['정상 송출','live'];
+    if(counts.manual===stats.total)return ['직접 관리','manual'];
+    return ['대기 중','neutral'];
+  }
+  function tvComposition(rooms){
+    const counts=statusBreakdown(rooms);
+    return '<div class="sa-composition">'+statusBar(counts,rooms.length)+'<div class="sa-composition-legend">'+categories.map(c=>'<span><i class="sa-tv-dot sa-'+c+'"></i>'+categoryLabels[c]+' <b>'+counts[c]+'</b></span>').join('')+'</div></div>';
+  }
+  function regionOf(site){return String(contracts.get(site.id)?.region||'').trim();}
+  function regionGroups(rows){
+    const groups=new Map();
+    for(const {site,stats} of rows){
+      const key=regionOf(site);
+      const group=groups.get(key)||{key,label:key||'지역 미등록',count:0,tv:0};
+      group.count++;group.tv+=stats.total;groups.set(key,group);
+    }
+    return [...groups.values()].sort((a,b)=>Number(!a.key)-Number(!b.key)||b.count-a.count||a.label.localeCompare(b.label,'ko'));
+  }
+  function regionOverview(rows){
+    if(contractError)return '<section class="sa-region-panel"><h2>지역별 현황</h2><p>지역 정보를 불러오지 못했습니다.</p></section>';
+    const groups=regionGroups(rows);
+    return '<section class="sa-region-panel"><h2>지역별 서비스 현황</h2><p>활성 병원 기준 · 전체 대비 병원 비율</p><div class="sa-region-chart">'+(groups.map(g=>'<div class="sa-region-row"><span>'+esc(g.label)+'</span><small>병원 <b>'+g.count+'</b> · TV <b>'+g.tv+'</b></small><div class="sa-region-track" role="img" aria-label="'+esc(g.label+' 전체 활성 병원 대비 '+Math.round(g.count/rows.length*100)+'%')+'"><span class="'+(!g.key?'is-unknown':'')+'" style="width:'+g.count/rows.length*100+'%"></span></div></div>').join('')||'<p>활성 병원 없음</p>')+'</div></section>';
+  }
+  function regionButtons(rows){
+    if(contractError)return '';
+    const groups=regionGroups(rows);
+    const btn=(key,label,count)=>'<button type="button" class="sa-region-filter" data-region-index="'+key+'" aria-pressed="'+(key===-1?regionFilter===null:regionFilter===groups[key].key)+'">'+esc(label)+' <span>'+count+'</span></button>';
+    return '<div class="sa-region-filters" role="group" aria-label="지역 필터">'+btn(-1,'전체',rows.length)+groups.map((g,i)=>btn(i,g.label,g.count)).join('')+'</div>';
   }
   const contractTypes={unregistered:'미등록',monthly:'월간',annual:'연간',free:'무상',trial:'체험'};
   const todayKst=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -149,9 +180,16 @@
   const dateLabel=d=>d?String(d).replaceAll('-','.'):'—';
   function remaining(status){return contractTiming(status)||(status.key==='active'?'D-'+status.days:'');}
   function contractListLabel(site){
-    if(contractError)return '';
+    if(contractError)return '<span class="sa-table-contract sa-table-empty">조회 불가</span><span class="sa-table-expiry">—</span>';
     const c=contracts.get(site.id),status=contractStatus(c);
-    return `<small class="sa-contract-list-label sa-contract-${status.key}">${esc([c?.region,status.label,c?.ends_on&&c.contract_type!=='unregistered'?'만료 '+dateLabel(c.ends_on):'',remaining(status)].filter(Boolean).join(' · '))}</small>`;
+    const label=c&&['monthly','annual','free','trial'].includes(c.contract_type)?contractTypes[c.contract_type]:'미등록';
+    const warning=['expired','renew'].includes(status.key)||status.label==='시작 예정';
+    return '<span class="sa-table-contract"><span>'+esc(label)+'</span>'+(warning?'<small class="sa-contract-'+status.key+'">'+esc(status.label)+'</small>':'')+'</span><span class="sa-table-expiry">'+(c?.ends_on&&c.contract_type!=='unregistered'?'<span>'+esc(dateLabel(c.ends_on))+'</span><small class="sa-contract-'+status.key+'">'+esc(remaining(status))+'</small>':'—')+'</span>';
+  }
+  function hospitalRow(site,stats){
+    const inactive=site.active===false,selected=selectedSiteId===site.id;
+    const [label,key]=operationSummary(site,stats);
+    return '<div class="hospital-overview-item '+(inactive?'is-inactive ':'')+(selected?'is-selected':'')+'"><button type="button" class="hospital-overview-row sa-table-row" data-site-summary="'+esc(site.id)+'" aria-expanded="'+selected+'"><span class="hospital-overview-identity"><b>'+esc(site.name||'병원')+'</b></span><span class="sa-table-operation"><span class="sa-operation-label sa-op-'+key+'">'+esc(label)+'</span></span><span class="sa-table-number"><small>TV</small><b>'+stats.total+'</b></span>'+contractListLabel(site)+'<span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span></button>'+(selected?'<div class="superadmin-inline-summary" data-site-id="'+esc(site.id)+'">'+renderSiteSummary(site)+'</div>':'')+'</div>';
   }
   const money=n=>n==null?'미등록':Number(n).toLocaleString('ko-KR')+'원';
   function contractOverview(){
@@ -165,7 +203,7 @@
     const missing=paid.filter(({c})=>c.monthly_fee==null).length;
     const metric=(label,value,cls='')=>'<div><small>'+label+'</small><b class="'+cls+'">'+value+'</b></div>';
     const upcoming=[...expired,...renew].sort((a,b)=>a.c.ends_on.localeCompare(b.c.ends_on));
-    return '<section class="sa-contract-overview"><div class="sa-contract-heading"><h2>계약 현황</h2><div class="sa-revenue"><small>월 약정 이용료</small><b>'+money(paid.reduce((n,{c})=>n+(c.monthly_fee||0),0))+'</b>'+(missing?'<small>이용료 미등록 '+missing+'개 병원 제외</small>':'')+'</div></div><div class="sa-contract-metrics">'+metric('유료',paid.length)+metric('무상',free.length)+metric('체험',trial.length)+metric('시작 예정',future.length)+metric('계약 미등록',unregistered.length)+metric('계약 만료',expired.length,expired.length?'sa-contract-expired':'')+'</div><div class="sa-renewal-note"><b>30일 내 만료 <span class="'+(renew.length?'sa-contract-renew':'')+'">'+renew.length+'</span></b><small>현재 이용 중인 계약에 포함</small></div>'+(upcoming.length?'<div class="sa-contract-renewals">'+upcoming.map(({site,c})=>'<div><b>'+esc(site.name)+'</b><span>'+esc(dateLabel(c.ends_on))+' · '+esc(remaining(contractStatus(c,today)))+'</span></div>').join('')+'</div>':'')+'</section>';
+    return '<section class="sa-contract-overview"><div class="sa-contract-heading"><h2>계약 현황</h2><div class="sa-revenue"><small>월 약정 이용료</small><b>'+money(paid.reduce((n,{c})=>n+(c.monthly_fee||0),0))+'</b>'+(missing?'<small>이용료 미등록 '+missing+'개 병원 제외</small>':'')+'</div></div><div class="sa-contract-metrics">'+metric('유료',paid.length)+metric('무상',free.length)+metric('체험',trial.length)+metric('시작 예정',future.length)+metric('계약 미등록',unregistered.length)+metric('계약 만료',expired.length,expired.length?'sa-contract-expired':'')+'</div><div class="sa-renewal-note"><b>30일 내 만료 <span class="'+(renew.length?'sa-contract-renew':'')+'">'+renew.length+'</span></b></div>'+(upcoming.length?'<div class="sa-contract-renewals">'+upcoming.map(({site,c})=>'<div><b>'+esc(site.name)+'</b><span>'+esc(dateLabel(c.ends_on))+' · '+esc(remaining(contractStatus(c,today)))+'</span></div>').join('')+'</div>':'')+'</section>';
   }
   function contractSection(site){
     if(contractError)return '';
@@ -199,7 +237,8 @@
 
   function render(){
     const allRows=state.sites.map(site=>({site,stats:siteStats(site)})).sort((a,b)=>Number(a.site.active===false)-Number(b.site.active===false)||b.stats.issues-a.stats.issues||String(a.site.name||'').localeCompare(String(b.site.name||''),'ko'));
-    const filtered=allRows.filter(({site})=>!searchTerm||`${site.name||''} ${siteSlug(site)} ${contracts.get(site.id)?.region||''} ${contracts.get(site.id)?.address||''}`.toLowerCase().includes(searchTerm));
+    if(regionFilter!==null&&(contractError||!allRows.some(({site})=>regionOf(site)===regionFilter)))regionFilter=null;
+    const filtered=allRows.filter(({site})=>(regionFilter===null||regionOf(site)===regionFilter)&&(!searchTerm||`${site.name||''} ${siteSlug(site)} ${contracts.get(site.id)?.region||''} ${contracts.get(site.id)?.address||''}`.toLowerCase().includes(searchTerm)));
     const activeRows=allRows.filter(x=>x.site.active!==false),totalDisplays=activeRows.reduce((n,x)=>n+x.stats.total,0),issues=activeRows.reduce((n,x)=>n+x.stats.issues,0),online=activeRows.reduce((n,x)=>n+x.stats.online,0);
 
     const previous=qs('.superadmin-inline-summary');
@@ -208,11 +247,12 @@
     qs('#adminRoot').innerHTML=`
       <section class="superadmin-home">
         <div class="hospital-overview-head"><div><span class="eyebrow">SUPER ADMIN</span><h1>전체 현황</h1><p>병원별 운영 상태와 계약 현황을 확인합니다.</p></div><div class="superadmin-head-actions"><button type="button" class="btn quiet" id="retryVideoCleanup">영상 파일 정리</button><button type="button" class="btn quiet" id="changeAdminPin">PIN 변경</button><button type="button" class="btn primary" id="openAddHospital">병원 추가</button></div></div>
-        <div class="hospital-overview-summary superadmin-summary"><span><b>${activeRows.length}</b><small>활성 병원</small></span><span><b>${totalDisplays}</b><small>등록 TV</small></span><span class="${issues?'has-issue':''}"><b>${issues}</b><small>확인 필요</small></span><span ><b>${online}</b><small>연결 TV</small></span></div>
-        ${contractOverview()}
+        <div class="hospital-overview-summary superadmin-summary"><span><b>${activeRows.length}</b><small>활성 병원</small></span><span><b>${totalDisplays}</b><small>등록 TV</small></span><span><b>${online}</b><small>연결 TV</small></span><span class="${issues?'has-issue':''}"><b>${issues}</b><small>확인 필요</small></span></div>
+        <section class="sa-global-composition">${tvComposition(activeRows.flatMap(({site})=>siteRooms(site.id)))}</section>
+        <div class="sa-business-grid">${contractOverview()}${regionOverview(activeRows)}</div>
         <div class="superadmin-hospital-section">
-          <div class="superadmin-list-head"><h2>병원 현황 <small class="sa-list-count">${filtered.length} / ${allRows.length}</small></h2><div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명·지역 검색" placeholder="병원명·지역 검색" value="${esc(searchTerm)}"></div></div>
-          ${legend()}<div class="hospital-overview-list">${filtered.map(({site,stats})=>`<div class="hospital-overview-item ${site.active===false?'is-inactive':stats.issues?'has-issue':''} ${selectedSiteId===site.id?'is-selected':''}"><button type="button" class="hospital-overview-row" data-site-summary="${site.id}" aria-expanded="${selectedSiteId===site.id?'true':'false'}"><span class="hospital-overview-identity"><b>${esc(site.name||'병원')}</b><small>${site.active===false?'비활성':!stats.total?'등록된 TV 없음':stats.issues?'점검 대상 있음':'확인 필요 없음'}</small>${contractListLabel(site)}</span><span class="hospital-overview-stat"><b>${stats.total}</b><small>TV</small></span><span class="hospital-overview-stat ${stats.issues?'has-issue':''}"><b>${site.active===false?'—':stats.issues}</b><small>확인 필요</small></span><span class="hospital-overview-stat"><b>${site.active===false?'—':stats.online}</b><small>연결</small></span><span class="hospital-overview-arrow sa-chevron" aria-hidden="true"></span>${site.active!==false&&stats.total?listBar(site,stats):''}</button>${selectedSiteId===site.id?`<div class="superadmin-inline-summary" data-site-id="${esc(site.id)}">${renderSiteSummary(site)}</div>`:''}</div>`).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
+          <div class="superadmin-list-head"><h2>병원 현황 <small class="sa-list-count">${searchTerm||regionFilter!==null?filtered.length+" / "+allRows.length:allRows.length}</small></h2><div class="superadmin-search"><input id="hospitalSearch" type="search" aria-label="병원명·지역 검색" placeholder="병원명·지역 검색" value="${esc(searchTerm)}"></div></div>
+          ${regionButtons(allRows)}<div class="hospital-overview-list sa-hospital-table"><div class="sa-table-head" aria-hidden="true"><span>병원명</span><span>운영 상태</span><span>TV</span><span>계약</span><span>만료일</span><span></span></div>${filtered.map(({site,stats})=>hospitalRow(site,stats)).join('')||'<div class="empty-state">조건에 맞는 병원이 없습니다.</div>'}</div>
         </div>
       </section>
       <dialog id="contractDialog" class="simple-dialog sa-contract-dialog"></dialog><dialog id="addHospitalDialog" class="simple-dialog"><form method="dialog" class="simple-dialog-card"><div class="simple-dialog-head"><div><span class="eyebrow">NEW HOSPITAL</span><h2>병원 추가</h2></div><button class="text-btn dark" value="cancel">닫기</button></div><label class="field"><span>병원명</span><input id="newHospitalName" maxlength="60" placeholder="예: 강남 본원"></label><label class="field"><span>고유 주소</span><div class="slug-input"><i>/</i><input id="newHospitalSlug" maxlength="32" autocomplete="off" spellcheck="false" placeholder="gangnam"></div></label><label class="field"><span>건물명 (선택)</span><input id="newHospitalBuilding" maxlength="60" placeholder="본원"></label><label class="field"><span>초기 층 수</span><input id="newHospitalFloors" type="number" min="0" max="30" step="1" value="1"><small>1층부터 연속으로 만듭니다. 나중에 변경할 수 있습니다.</small></label><label class="field"><span>병원 관리자 PIN</span><input id="newHospitalPin" type="password" inputmode="numeric" maxlength="6" placeholder="4~6자리"></label><div class="inline top-gap"><button type="button" class="btn primary" id="createHospital">추가</button></div></form></dialog>`;
@@ -222,6 +262,12 @@
     qs('#createHospital')?.addEventListener('click',createHospital);
     qs('#retryVideoCleanup')?.addEventListener('click',retryVideoCleanup);
     qs('#hospitalSearch')?.addEventListener('input',e=>{searchTerm=String(e.target.value||'').trim().toLowerCase();render();requestAnimationFrame(()=>{const el=qs('#hospitalSearch');if(el){el.focus();try{el.setSelectionRange(el.value.length,el.value.length);}catch{}}});});
+    document.querySelectorAll('[data-region-index]').forEach(el=>el.addEventListener('click',()=>{
+      const i=Number(el.dataset.regionIndex);
+      regionFilter=i===-1?null:regionGroups(allRows)[i]?.key??null;
+      if(selectedSiteId&&!allRows.some(({site})=>site.id===selectedSiteId&&(regionFilter===null||regionOf(site)===regionFilter)))selectedSiteId=null;
+      render();qs('[data-region-index="'+i+'"]')?.focus();
+    }));
     document.querySelectorAll('[data-site-summary]').forEach(el=>el.addEventListener('click',()=>toggleSummary(el)));
     bindSummaryActions();
   }
@@ -267,6 +313,7 @@
     const stats=siteStats(site),isActive=site.active!==false,floors=floorRows(site);
     const floorHtml=floors.map(f=>`<div class="superadmin-floor-row sa-floor ${f.issues?'has-issue':''}"><b>${f.floor===null?'층 미지정':f.floor<0?'B'+Math.abs(f.floor):f.floor+'F'}</b><div class="sa-floor-dots">${floorDots(f.rooms)||'<small>등록된 TV 없음</small>'}${f.floor===null?`<small>${f.rooms.slice(0,30).map(r=>esc(r.name||'TV')).join(' · ')}${f.rooms.length>30?' · 외 '+(f.rooms.length-30)+'대':''}</small>`:''}</div><small>${f.total}대</small><span>${f.issues?`확인 필요 ${f.issues}대`:f.total?'확인 필요 없음':'—'}</span></div>`).join('');
     return `<aside class="superadmin-site-summary">
+      ${isActive?'<section class="sa-detail-composition"><h3>TV 운영 현황</h3>'+tvComposition(siteRooms(site.id))+'</section>':''}
       ${contractSection(site)}
       <div class="sa-detail-status"><span>등록일 <b>${esc(registrationDate(site))}</b></span><span>연결 <b>${isActive?stats.online:'—'}대</b></span><span>정상 송출 <b>${isActive?siteRooms(site.id).filter(r=>tvStatusOf(r).cat==='live').length:'—'}대</b></span><span>송출 부하 <b>${isActive?stats.risk.label:'—'}</b></span>${isActive&&stats.updates?`<span class="sa-update-count">업데이트 확인 <b>${stats.updates}대</b></span>`:''}</div>
       ${stats.issues&&isActive?`<div class="superadmin-attention has-issue"><b>${esc(issueHeadline(stats))}</b></div>`:''}
